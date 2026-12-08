@@ -187,8 +187,14 @@ window.addEventListener('resize', () => Object.values(S.charts).forEach((c) => c
 // ------------------------------------------------------------------ seri verisi
 function col(name) { return S.series ? S.series[name] : []; }
 function pairs(name, f) {
-  const t = col('t'), v = col(name), out = new Array(t.length);
-  for (let i = 0; i < t.length; i++) out[i] = [t[i] * 1000, f ? f(v[i], i) : v[i]];
+  // Veri olmayan aralıklarda çizgi kesilir (eksik noktalar düz çizgiyle birleştirilmez).
+  const t = col('t'), v = col(name), out = [];
+  const res = S.series ? S.series.res : 1;
+  const gap = Math.max(5, res * 3);
+  for (let i = 0; i < t.length; i++) {
+    if (i > 0 && t[i] - t[i - 1] > gap) out.push([(t[i - 1] + res) * 1000, null]);
+    out.push([t[i] * 1000, f ? f(v[i], i) : v[i]]);
+  }
   return out;
 }
 function firstVal(a) { for (const x of a) if (x != null) return x; return null; }
@@ -508,10 +514,19 @@ function connectWs() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   const ws = new WebSocket(`${proto}://${location.host}/ws/live`);
   S.ws = ws;
+  ws.onopen = () => {
+    // Yeniden bağlandıysak arada kaçan (ve sunucuda tamamlanan) veriyi yeniden çek
+    if (S.wsEverOpen && S.live) load();
+    S.wsEverOpen = true;
+  };
   ws.onmessage = (ev) => {
     try {
       const m = JSON.parse(ev.data);
-      if (m.status) renderStatus(m.status);
+      if (m.status) {
+        // Sunucu bir boşluğu doldurmayı bitirdiyse grafiği yenile
+        if (S.status && S.status.backfill && !m.status.backfill && S.live) setTimeout(load, 1500);
+        renderStatus(m.status);
+      }
       if (m.row) onTick(m.row);
     } catch (e) { /* yok say */ }
   };
@@ -524,6 +539,9 @@ setInterval(async () => {
 }, 10000);
 // Canlı modda daha uzun aralıklar (1 sn'den büyük çözünürlük) için periyodik yenileme
 setInterval(() => { if (S.live && S.series && S.series.res !== 1 && !document.hidden) load(); }, 60000);
+
+// Sekme arka plandayken canlı akış kaçmış olabilir: görünür olunca yenile
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.live && started) load(); });
 
 let started = false;
 async function start() {

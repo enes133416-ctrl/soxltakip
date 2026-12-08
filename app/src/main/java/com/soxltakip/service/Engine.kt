@@ -81,8 +81,28 @@ class Engine(private val ctx: Context, private val settings: Settings) : StatusP
         writer.log(System.currentTimeMillis(), msg)
     }
 
+    private var netCallback: android.net.ConnectivityManager.NetworkCallback? = null
+
+    private fun watchNetwork() {
+        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            private var current: android.net.Network? = null
+            private var initialized = false
+            override fun onAvailable(network: android.net.Network) {
+                // Kayıt anında mevcut ağ için de çağrılır: ilkini yok say
+                if (!initialized) { initialized = true; current = network; return }
+                if (network != current) { current = network; collector.onNetworkChanged("yeni ağ") }
+            }
+            override fun onLost(network: android.net.Network) {
+                if (network == current) { current = null; collector.onNetworkChanged("ağ kayboldu") }
+            }
+        }
+        try { cm.registerDefaultNetworkCallback(cb); netCallback = cb } catch (e: Exception) { log("Ağ izlenemiyor: ${e.message}") }
+    }
+
     fun start() {
         collector.start()
+        watchNetwork()
         try { web.start() } catch (e: Exception) {
             webError = "Web sunucusu başlatılamadı (port ${settings.port}): ${e.message}"
             log(webError!!)
@@ -124,6 +144,9 @@ class Engine(private val ctx: Context, private val settings: Settings) : StatusP
     }
 
     fun stop() {
+        netCallback?.let { cb ->
+            try { ctx.getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } catch (_: Exception) {}
+        }
         collector.stop()
         try { web.stop() } catch (_: Exception) {}
         scope.cancel()

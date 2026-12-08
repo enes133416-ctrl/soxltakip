@@ -93,6 +93,8 @@ class Collector(
 
     private val inbox = Channel<Pair<Int, String>>(Channel.UNLIMITED)
     @Volatile private var ws: WebSocket? = null
+    /** Ağ değişince bekleme süresini atlayıp hemen yeniden bağlanmak için. */
+    private val reconnectKick = Channel<Unit>(Channel.CONFLATED)
     private var snapshotJob: Job? = null
 
     private fun log(msg: String) {
@@ -116,6 +118,17 @@ class Collector(
             launch { wsLoop() }
             launch { periodic() }
         }
+    }
+
+    /**
+     * Cihazın ağı değişti (Wi-Fi koptu/geldi, Tailscale VPN açıldı/kapandı). Eski soket sessizce
+     * asılı kalabileceği için 30 sn beklemeden bağlantıyı yenile.
+     */
+    fun onNetworkChanged(reason: String) {
+        if (!state.running) return
+        log("Ağ değişti ($reason), WebSocket yenileniyor")
+        reconnectKick.trySend(Unit)
+        try { ws?.cancel() } catch (_: Exception) {}
     }
 
     fun stop() {
@@ -234,7 +247,7 @@ class Collector(
             if (!ok) baseIdx++
             attempt = if (ok && System.currentTimeMillis() - openedAt > 60_000) 0 else attempt + 1
             val backoff = minOf(60_000L, 1_000L shl minOf(attempt, 6))
-            delay(backoff)
+            withTimeoutOrNull(backoff) { reconnectKick.receive() }
         }
     }
 
