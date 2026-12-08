@@ -1,0 +1,71 @@
+name: APK derle ve yayınla
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-34 build-tools;34.0.0'
+
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Birim testleri
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+
+      - name: APK derle (debug anahtarıyla imzalı)
+        run: ./gradlew --no-daemon :app:assembleRelease
+
+      - name: APK'yı adlandır
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/soxltakip-v1.0.${{ github.run_number }}.apk"
+          ls -la out
+
+      - name: Test raporu (hata olursa)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-raporu
+          path: app/build/reports/tests/
+
+      - name: APK'yı artefakt olarak sakla
+        uses: actions/upload-artifact@v4
+        with:
+          name: soxltakip-apk
+          path: out/*.apk
+
+      - name: GitHub Releases'a yükle
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: SOXLB Takip v1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          body: |
+            Otomatik derleme (${{ github.ref_name }} @ ${{ github.sha }}).
+            Kurulum: aşağıdaki **soxltakip-v1.0.${{ github.run_number }}.apk** dosyasını tablete indirip açın.
+            Önceki sürümün üzerine güncelleme olarak kurulur; veriler korunur.
+          files: out/*.apk

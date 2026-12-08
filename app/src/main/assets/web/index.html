@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121212">
+<title>SOXLB Takip</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="login" class="overlay hidden">
+  <form id="loginForm" class="login-box">
+    <h1>SOXLB Takip</h1>
+    <p class="muted">Tablette belirlediğiniz şifreyi girin.</p>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Şifre" required>
+    <button type="submit">Giriş</button>
+    <p id="loginErr" class="err"></p>
+  </form>
+</div>
+
+<header>
+  <div class="title-row">
+    <h1 id="title">SOXLB Takip</h1>
+    <span id="lastPrice" class="price"></span>
+  </div>
+  <div id="statusbar" class="statusbar" aria-live="polite"></div>
+</header>
+
+<nav class="controls">
+  <label>Gün <input type="date" id="day"></label>
+  <label>Başlangıç <input type="time" id="start" step="60"></label>
+  <label>Süre
+    <select id="dur">
+      <option value="900">15 dk</option>
+      <option value="1800" selected>30 dk</option>
+      <option value="3600">1 saat</option>
+      <option value="14400">4 saat</option>
+      <option value="43200">12 saat</option>
+      <option value="86400">1 gün</option>
+      <option value="259200">3 gün</option>
+      <option value="604800">7 gün</option>
+      <option value="2592000">30 gün</option>
+    </select>
+  </label>
+  <button id="liveBtn" class="toggle on" type="button" aria-pressed="true">● Canlı</button>
+  <button id="loadBtn" type="button">Göster</button>
+</nav>
+<div id="rangeInfo" class="range-info muted"></div>
+
+<main>
+  <section class="card">
+    <div class="card-head">
+      <h2>Fiyat: <span class="key k1"></span><span id="symA">SOXLB</span> ve <span class="key k2"></span><span id="symB">BTC</span></h2>
+      <div class="seg" role="group" aria-label="Görünüm">
+        <button type="button" data-pmode="pct" class="on">% değişim</button>
+        <button type="button" data-pmode="abs">Fiyat (2 eksen)</button>
+      </div>
+    </div>
+    <p class="hint">% değişim görünümünde ikisi aynı ölçekte: hangisinin önce hareket ettiği doğrudan görülür.</p>
+    <div id="chPrice" class="chart"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Emir defteri dengesi ve fiyat değişimi</h2></div>
+    <p class="hint">Üst: SOXLB % değişim. Alt: imbalance = (alış − satış) / (alış + satış); +1 tamamen alış ağırlıklı.</p>
+    <div id="chImb" class="chart tall"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Alış / satış işlem hacmi</h2></div>
+    <p class="hint">Yukarı: agresif alış, aşağı: agresif satış (adet SOXLB).</p>
+    <div id="chVol" class="chart"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Emir defteri ısı haritası</h2></div>
+    <p class="hint">Mavi: bekleyen alış emirleri, kırmızı: bekleyen satış emirleri; parlak = büyük miktar (duvar). Beyaz çizgi: orta fiyat. ◆ duvar olayları.</p>
+    <div id="hmLegend" class="legend"></div>
+    <div id="chHeat" class="chart tall"></div>
+    <p id="hmMsg" class="muted small"></p>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Analiz</h2>
+      <button id="anBtn" type="button" class="small-btn">Hesapla</button>
+    </div>
+    <div id="anMsg" class="muted small"></div>
+    <div id="summary" class="summary"></div>
+    <h3>SOXLB – BTC getiri korelasyonu ve beta</h3>
+    <div class="table-wrap"><table id="tCorr"></table></div>
+    <h3>Gecikme profili</h3>
+    <p class="hint">BTC'nin 5 sn getirisi ile SOXLB'nin k saniye sonraki 5 sn getirisi arasındaki korelasyon. Tepe noktası = tipik gecikme.</p>
+    <div id="chLag" class="chart short"></div>
+    <h3>BTC'nin büyük hareketlerinden sonra</h3>
+    <p class="hint" id="evHint">Ortalama, işaret düzeltilmiş kümülatif hareket (%). 0 = BTC hareketinin bittiği an.</p>
+    <div id="chEvent" class="chart short"></div>
+    <h3>Emir defteri sonraki fiyatı açıklıyor mu?</h3>
+    <div class="table-wrap"><table id="tPred"></table></div>
+    <h3>Duvar olaylarından sonra fiyat</h3>
+    <div class="table-wrap"><table id="tWalls"></table></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Olaylar</h2>
+      <div class="seg" role="group" aria-label="Liste">
+        <button type="button" data-list="walls" class="on">Duvar olayları</button>
+        <button type="button" data-list="trades">Büyük işlemler</button>
+        <button type="button" data-list="gaps">Boşluklar</button>
+        <button type="button" data-list="logs">Kayıt günlüğü</button>
+      </div>
+    </div>
+    <div class="table-wrap list"><table id="tList"></table></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>CSV indir</h2></div>
+    <div class="controls inline">
+      <select id="csvType">
+        <option value="summary">Saniyelik özet</option>
+        <option value="trades">Ham işlemler</option>
+        <option value="walls">Duvar olayları</option>
+        <option value="klines">1 dk mumlar</option>
+      </select>
+      <button id="csvBtn" type="button">Seçili aralığı indir</button>
+    </div>
+  </section>
+
+  <footer class="muted small">
+    <button id="logoutBtn" type="button" class="link">Çıkış</button>
+    · Sadece analiz aracıdır; emir vermez, API anahtarı kullanmaz.
+  </footer>
+</main>
+
+<div id="tip" class="tip hidden"></div>
+<script src="echarts.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
