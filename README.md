@@ -27,6 +27,13 @@ Binance'teki **SOXLB/USDT** (spot) fiyatının emir defterinden ve **BTC** fiyat
 4. Önerilir: Son uygulamalar ekranında uygulama kartını aşağı kaydırıp **kilitleyin**; tableti şarjda tutun.
 5. Aynı ayarları **Tailscale** uygulaması için de yapın.
 
+### 4b. Tailscale'in ekran kapalıyken kopmaması
+1. **Ayarlar → Diğer bağlantılar → VPN** → Tailscale'in yanındaki ⚙ → **Her zaman açık VPN**'i açın (kurulum ekranındaki "VPN ayarlarını aç" düğmesi buraya götürür).
+2. Tailscale için pil optimizasyonunu kapatın ve **Uygulama başlatma → Manuel yönet** yapın.
+3. login.tailscale.com → Machines → tabletin menüsü → **Disable key expiry** (yoksa birkaç ayda bir oturum düşer).
+
+Tailscale koparsa kayıt **durmaz**, sadece telefondan erişilemez. Uygulama bunu fark edip bildirimde "Tailscale KAPALI" yazar ve Tailscale'e otomatik yeniden bağlanma isteği gönderir.
+
 Sonra **"Bitti — kaydı başlat"**'a dokunun. Ana ekranda durum, disk kullanımı, tabletin Tailscale IP'si ve dashboard adresi görünür. Tablet yeniden başlarsa kayıt kendiliğinden başlar.
 
 ### 5. Telefondan dashboard

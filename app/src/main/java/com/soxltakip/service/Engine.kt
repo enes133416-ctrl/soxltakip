@@ -72,6 +72,7 @@ class Engine(private val ctx: Context, private val settings: Settings) : StatusP
     }, ::log)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val tailscale = TailscaleGuard(ctx, ::log)
     @Volatile var webError: String? = null
         private set
 
@@ -93,6 +94,13 @@ class Engine(private val ctx: Context, private val settings: Settings) : StatusP
                     Log.e(tag, "Yazma hatası", e)
                     if (e is android.database.sqlite.SQLiteFullException) try { archive.enforceDiskLimit() } catch (_: Exception) {}
                 }
+            }
+        }
+        scope.launch {
+            delay(5_000)
+            while (isActive) {
+                try { tailscale.check() } catch (_: Exception) {}
+                delay(20_000)
             }
         }
         scope.launch {
@@ -180,6 +188,7 @@ class Engine(private val ctx: Context, private val settings: Settings) : StatusP
         sb.append(",\"price\":"); Js.appendNum(sb, s.lastPrice, 6)
         sb.append(",\"btc\":"); Js.appendNum(sb, s.lastBtc, 2)
         sb.append(",\"imbalance\":"); Js.appendNum(sb, s.lastImbalance, 4)
+        sb.append(",\"tailscale\":").append(tailscale.connected)
         sb.append(",\"queue\":").append(writer.queued)
         sb.append(",\"uptimeSec\":").append(if (s.startedAtMs > 0) (now - s.startedAtMs) / 1000 else 0)
         sb.append(",\"disk\":{\"usedPct\":"); Js.appendNum(sb, d.usedPct, 1)

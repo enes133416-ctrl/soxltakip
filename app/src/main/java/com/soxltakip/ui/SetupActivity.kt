@@ -87,11 +87,19 @@ class SetupActivity : Activity() {
                 button("Uygulama bilgisi (alternatif)", 0xFF374151.toInt()) { openAppDetails() }
             }
 
-            heading("5) Tailscale")
+            heading("5) Tailscale (telefondan erişim için)")
             card {
-                text("Tablete Tailscale uygulamasını kurun ve aynı hesapla telefona da giriş yapın. " +
-                        "Tailscale'in de pil optimizasyonunu kapatın ve MagicOS'ta \"Manuel yönet\" yapın. " +
-                        "Telefondan http://<tablet-tailscale-adı>:${settings.port} adresiyle dashboard'a erişin.", 14f)
+                text("Tablete Tailscale uygulamasını kurun ve telefonla aynı hesapla giriş yapın. " +
+                        "Ekran kapanınca Tailscale'in kopmaması için:\n\n" +
+                        "1. Aşağıdaki düğmeyle VPN ayarlarını açın → Tailscale'in yanındaki ⚙ → \"Her zaman açık VPN\" seçeneğini AÇIN.\n" +
+                        "2. Tailscale için de pil optimizasyonunu kapatın.\n" +
+                        "3. Ayarlar → Pil → Uygulama başlatma → Tailscale → Manuel yönet (üç seçenek açık).\n" +
+                        "4. Tailscale yönetim panelinde (login.tailscale.com → Machines) tabletin menüsünden \"Disable key expiry\" seçin; yoksa birkaç ayda bir oturum düşer.\n\n" +
+                        "Telefondan http://<tablet-tailscale-adı>:${settings.port} adresiyle dashboard'a erişin. " +
+                        "Tailscale koparsa bu uygulama otomatik yeniden bağlanma isteği gönderir.", 14f)
+                button("VPN ayarlarını aç") {
+                    try { startActivity(Intent(AndroidSettings.ACTION_VPN_SETTINGS)) } catch (_: Exception) { toast("Ayarlar → Diğer bağlantılar → VPN yolunu izleyin") }
+                }
             }
 
             button("Bitti — kaydı başlat", Ui.GREEN) { finishSetup() }

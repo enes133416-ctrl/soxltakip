@@ -111,7 +111,7 @@ class MainActivity : Activity() {
                 append("Telefondan: http://$ts:${settings.port}\n")
                 append("veya http://<tablet-tailscale-adı>:${settings.port}")
             } else {
-                append("Tailscale bağlı değil.\nTailscale uygulamasını açıp bağlanın (VPN anahtarı açık olmalı).")
+                append("⚠ Tailscale bağlı değil — telefondan erişilemez.\nKayıt yine de devam ediyor. Uygulama Tailscale'e otomatik yeniden bağlanma isteği gönderir; olmazsa Tailscale'i açıp bağlanın.")
             }
             if (lan != null) append("\n\nYerel ağ: http://$lan:${settings.port}")
         }

@@ -144,11 +144,12 @@ class CollectorService : Service() {
         val s = e.collector.state
         val age = if (s.lastMsgMs > 0) (System.currentTimeMillis() - s.lastMsgMs) / 1000 else -1
         val ageTxt = if (age < 0) "—" else "$age sn önce"
-        val conn = when {
+        var conn = when {
             !s.connected -> " · BAĞLANTI YOK"
             !s.bookSynced -> " · defter senkronlanıyor"
             else -> ""
         }
+        if (!e.tailscale.connected) conn += " · Tailscale KAPALI"
         val text = "Kayıt yapılıyor · son veri: $ageTxt · bugünkü kayıt: ${s.recordsToday}$conn"
         getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification(text))
     }
