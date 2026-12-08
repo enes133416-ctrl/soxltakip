@@ -110,6 +110,9 @@ class MainActivity : Activity() {
                 append("Tailscale IP: $ts\n")
                 append("Telefondan: http://$ts:${settings.port}\n")
                 append("veya http://<tablet-tailscale-adı>:${settings.port}")
+            } else if (CollectorService.engine?.tailscale?.vpnOnly == true) {
+                append("VPN aktif (Tailscale IP okunamadı)\n")
+                append("Telefondan: http://<tablet-tailscale-adı>:${settings.port}")
             } else {
                 append("⚠ Tailscale bağlı değil — telefondan erişilemez.\nKayıt yine de devam ediyor. Uygulama Tailscale'e otomatik yeniden bağlanma isteği gönderir; olmazsa Tailscale'i açıp bağlanın.")
             }

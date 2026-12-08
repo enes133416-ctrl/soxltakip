@@ -9,6 +9,9 @@ import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.ApplicationEngine
 import io.ktor.server.engine.embeddedServer
+import io.ktor.server.plugins.compression.Compression
+import io.ktor.server.plugins.compression.gzip
+import io.ktor.server.plugins.compression.minimumSize
 import io.ktor.server.request.receiveParameters
 import io.ktor.server.response.header
 import io.ktor.server.response.respondBytes
@@ -84,6 +87,10 @@ class WebServer(
             install(WebSockets) {
                 pingPeriodMillis = 20_000
                 timeoutMillis = 60_000
+            }
+            // Tailscale (özellikle DERP rölesi) üzerinden aktarımı küçültür
+            install(Compression) {
+                gzip { minimumSize(1024) }
             }
             routing {
                 get("/") { call.asset("index.html") }

@@ -29,10 +29,23 @@ function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 function el(tag, text, cls) { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
 
 // ------------------------------------------------------------------ API
+const sleep = ms => new Promise(res => setTimeout(res, ms));
+// Tailscale bağlantısı anlık koparsa isteği birkaç kez yeniden dener
 async function api(path, opts) {
-  const r = await fetch(path, Object.assign({ credentials: 'same-origin' }, opts || {}));
-  if (r.status === 401) { showLogin(); throw new Error('auth'); }
-  return r.json();
+  let lastErr;
+  for (let i = 0; i < 4; i++) {
+    try {
+      const r = await fetch(path, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts || {}));
+      if (r.status === 401) { showLogin(); throw new Error('auth'); }
+      if (r.status >= 500 && i < 3) { lastErr = new Error('HTTP ' + r.status); await sleep(1500 * (i + 1)); continue; }
+      return await r.json();
+    } catch (e) {
+      if (e.message === 'auth') throw e;
+      lastErr = e;
+      if (i < 3) await sleep(1500 * (i + 1));
+    }
+  }
+  throw lastErr;
 }
 function showLogin() { $('login').classList.remove('hidden'); $('pw').focus(); }
 
@@ -520,6 +533,7 @@ function connectWs() {
     S.wsEverOpen = true;
   };
   ws.onmessage = (ev) => {
+    S.wsLastMsg = Date.now();
     try {
       const m = JSON.parse(ev.data);
       if (m.status) {
@@ -530,8 +544,16 @@ function connectWs() {
       if (m.row) onTick(m.row);
     } catch (e) { /* yok say */ }
   };
-  ws.onclose = () => { S.ws = null; setTimeout(connectWs, 3000); };
+  ws.onclose = () => { if (S.ws === ws) S.ws = null; setTimeout(connectWs, 3000); };
+  S.wsLastMsg = Date.now();
 }
+// Yarı açık bağlantı bekçisi: 15 sn'dir mesaj yoksa soketi kapatıp yeniden bağlan
+setInterval(() => {
+  if (S.ws && S.ws.readyState === 1 && Date.now() - (S.wsLastMsg || 0) > 15000) {
+    try { S.ws.close(); } catch (e) { /* */ }
+    S.ws = null;
+  }
+}, 5000);
 
 setInterval(async () => {
   if (S.ws && S.ws.readyState === 1) return;

@@ -80,6 +80,7 @@ dependencies {
     implementation("io.ktor:ktor-server-core:$ktor")
     implementation("io.ktor:ktor-server-cio:$ktor")
     implementation("io.ktor:ktor-server-websockets:$ktor")
+    implementation("io.ktor:ktor-server-compression:$ktor")
     implementation("org.slf4j:slf4j-nop:2.0.13")
 
     testImplementation("junit:junit:4.13.2")
