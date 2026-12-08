@@ -124,18 +124,23 @@ object Analysis {
         val prof = ArrayList<Pair<Int, Double>>()
         var best: Int? = null
         var bestC = Double.NEGATIVE_INFINITY
+        val n = s.n
         for (k in minLag..maxLag) {
-            val n = s.n
-            val x = DoubleArray(n) { Double.NaN }
-            val y = DoubleArray(n) { Double.NaN }
-            for (t in 0 until n) {
-                val j = t + k
-                if (j < 0 || j >= n) continue
-                x[t] = rb[t]; y[t] = rs[j]
+            // Dizi ayırmadan tek geçişte Pearson korelasyonu
+            var cnt = 0; var sx = 0.0; var sy = 0.0; var sxx = 0.0; var syy = 0.0; var sxy = 0.0
+            val t0 = maxOf(0, -k); val t1 = minOf(n, n - k)
+            for (t in t0 until t1) {
+                val x = rb[t]; val y = rs[t + k]
+                if (x.isNaN() || y.isNaN()) continue
+                cnt++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y
             }
-            val c = Stats.corr(x, y)
-            prof.add(k to c.r)
-            if (!c.r.isNaN() && c.n >= 30 && c.r > bestC) { bestC = c.r; best = k }
+            var r = Double.NaN
+            if (cnt >= 3) {
+                val vx = sxx - sx * sx / cnt; val vy = syy - sy * sy / cnt
+                if (vx > 0 && vy > 0) r = (sxy - sx * sy / cnt) / kotlin.math.sqrt(vx * vy)
+            }
+            prof.add(k to r)
+            if (!r.isNaN() && cnt >= 30 && r > bestC) { bestC = r; best = k }
         }
         return LagStat(prof, best, if (best == null) Double.NaN else bestC, w)
     }
