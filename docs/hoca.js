@@ -20,7 +20,7 @@
   const st = {
     k1: [], restBook: null, wsBook: null, trades: [], deriv: {}, t24: null, tick: 0.01, last: null,
     wsState: 'kapalı', lastMsg: 0, restErr: null, A: null, shown: null, cand: null, candN: 0, pin: null,
-    bt: null, log: store.get('log', []), pos: store.get('pos', null), ws: null, wsRetry: 0,
+    bt: null, log: store.get('log2', []), pos: store.get('pos', null), ws: null, wsRetry: 0,
   };
   if (qs.has('debug')) window.__hoca = st;
   const f = p => E.fmtP(p, st.tick);
@@ -173,14 +173,14 @@
     A = A || st.A;
     const orders = ordersOf(D, A);
     if (!orders.length) return;
-    const lastL = st.log[0];
-    if (lastL && lastL.key === D.key && Date.now() - lastL.t < 10 * 60000) return;
+    // Geçmiş testteki gibi aynı anda tek işlem: sonucu beklenen bir sinyal varken yenisini yazma.
+    if (st.log.some(L => L.status === 'bekliyor')) return;
     st.log.unshift({
       t: Date.now(), key: D.key, action: D.action, head: D.headline, conf: D.conf, status: 'bekliyor',
       orders: orders.map(o => ({ side: o.side, how: o.how, entry: o.entry, tp: o.tp, sl: o.sl })), s: { margin: S.margin, lev: S.lev, makerFee: S.makerFee, takerFee: S.takerFee },
     });
     st.log = st.log.slice(0, 80);
-    store.set('log', st.log);
+    store.set('log2', st.log);
   }
   function resolveLog() {
     let changed = false;
@@ -201,7 +201,7 @@
       L.status = best.r.res; L.side = best.o.side; L.pnl = E.pnlOf(best.o, best.r, Object.assign({}, S, L.s)); L.mins = best.r.bars;
       changed = true;
     }
-    if (changed) store.set('log', st.log);
+    if (changed) store.set('log2', st.log);
   }
 
   // ---------------- geçmiş test (Web Worker, yoksa ana iş parçacığı)
@@ -474,7 +474,7 @@
     store.set('pos', st.pos); renderPos();
   });
   $('posClear').addEventListener('click', () => { st.pos = null; store.set('pos', null); fillPosForm(); renderPos(); });
-  $('logClear').addEventListener('click', () => { st.log = []; store.set('log', []); renderLog(); });
+  $('logClear').addEventListener('click', () => { st.log = []; store.set('log2', []); renderLog(); });
 
   const sf = $('setForm');
   const PCT = ['makerFee', 'takerFee', 'mmr'];

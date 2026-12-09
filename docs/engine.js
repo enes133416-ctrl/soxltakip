@@ -461,8 +461,9 @@
     if (A.shock) action = 'wait';
     else if (regime === 'range' && range) {
       const pos = (price - range.lo) / range.w;
-      if (pos < 0.3 && scores.rangeLong >= 50 && plans.range.long.rrNet >= 1) { action = 'long'; plan = plans.range.long; }
-      else if (pos > 0.7 && scores.rangeShort >= 50 && plans.range.short.rrNet >= 1) { action = 'short'; plan = plans.range.short; }
+      // bandın dışına taşmışsa (kırılım) kenardan ters işlem açma
+      if (pos >= -0.02 && pos < 0.3 && scores.rangeLong >= 50 && plans.range.long.rrNet >= 1) { action = 'long'; plan = plans.range.long; }
+      else if (pos <= 1.02 && pos > 0.7 && scores.rangeShort >= 50 && plans.range.short.rrNet >= 1) { action = 'short'; plan = plans.range.short; }
       else if (Math.max(plans.range.long.rrNet, plans.range.short.rrNet) >= 1) action = 'range';
     } else {
       const [side, P, sc] = scores.long >= scores.short ? ['long', L, scores.long] : ['short', S, scores.short];
