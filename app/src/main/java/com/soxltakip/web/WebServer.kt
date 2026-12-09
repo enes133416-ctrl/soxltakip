@@ -9,9 +9,11 @@ import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.ApplicationEngine
 import io.ktor.server.engine.embeddedServer
+import io.ktor.server.request.queryString
 import io.ktor.server.request.receiveParameters
 import io.ktor.server.response.header
 import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
 import io.ktor.server.response.respondTextWriter
 import io.ktor.server.routing.get
@@ -34,7 +36,11 @@ class WebServer(
     private val status: StatusProvider,
     private val auth: AuthManager,
     private val assets: AssetSource,
-    private val onLog: (String) -> Unit = {}
+    private val onLog: (String) -> Unit = {},
+    /** Akıl hocası sayfasının dosyaları (/hoca/). */
+    private val hocaAssets: AssetSource = AssetSource { null },
+    /** Binance futures herkese açık GET aktarıcısı: yol+sorgu → (HTTP kodu, gövde). */
+    private val fapi: (suspend (String) -> Pair<Int, String>)? = null
 ) {
     private var engine: ApplicationEngine? = null
     private val api = ApiJson(repo, status)
@@ -78,6 +84,14 @@ class WebServer(
         respondBytes(bytes, contentType(name))
     }
 
+    private suspend fun ApplicationCall.hocaAsset(name: String) {
+        if (!Regex("[A-Za-z0-9._-]+").matches(name)) { respondText("Bulunamadı", status = HttpStatusCode.NotFound); return }
+        val bytes = withContext(Dispatchers.IO) { hocaAssets.open(name) }
+        if (bytes == null) { respondText("Bulunamadı", status = HttpStatusCode.NotFound); return }
+        response.header(HttpHeaders.CacheControl, "no-cache")
+        respondBytes(bytes, contentType(name))
+    }
+
     fun start() {
         if (engine != null) return
         engine = embeddedServer(CIO, port = port, host = "0.0.0.0") {
@@ -88,6 +102,26 @@ class WebServer(
             routing {
                 get("/") { call.asset("index.html") }
                 get("/{file}") { call.asset(call.parameters["file"] ?: "") }
+
+                // Akıl hocası: yalnızca herkese açık piyasa verisi gösterir, şifre istemez.
+                get("/hoca") { call.respondRedirect("/hoca/") }
+                get("/hoca/") { call.hocaAsset("index.html") }
+                get("/hoca/{file}") { call.hocaAsset(call.parameters["file"] ?: "") }
+                get("/hoca/fapi/{path...}") {
+                    val proxy = fapi
+                    val path = call.parameters.getAll("path")?.joinToString("/") ?: ""
+                    val q = call.request.queryString()
+                    if (proxy == null || !FAPI_PATH.matches(path) || !FAPI_QUERY.matches(q)) {
+                        call.json("{\"msg\":\"izin verilmeyen istek\"}", HttpStatusCode.BadRequest)
+                        return@get
+                    }
+                    val (code, body) = try {
+                        proxy("/$path" + if (q.isEmpty()) "" else "?$q")
+                    } catch (e: Exception) {
+                        502 to "{\"msg\":${com.soxltakip.core.Js.quote("Binance'e ulaşılamadı: ${e.message}")}}"
+                    }
+                    call.respondText(body, ContentType.Application.Json, HttpStatusCode.fromValue(code))
+                }
 
                 get("/api/me") { call.json("{\"auth\":${call.authed()},\"symbol\":${com.soxltakip.core.Js.quote(status.mainSymbol())}}") }
                 post("/api/login") {
@@ -177,3 +211,6 @@ class WebServer(
         engine = null
     }
 }
+
+private val FAPI_PATH = Regex("(fapi/v1|futures/data)/[A-Za-z0-9]+")
+private val FAPI_QUERY = Regex("[A-Za-z0-9=&._-]{0,300}")

@@ -30,7 +30,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -69,7 +71,16 @@ class Engine(private val ctx: Context, private val settings: Settings) : StatusP
 
     private val web = WebServer(settings.port, repo, this, auth, AssetSource { path ->
         try { ctx.assets.open("web/$path").use { it.readBytes() } } catch (e: IOException) { null }
-    }, ::log)
+    }, ::log,
+        hocaAssets = AssetSource { path ->
+            try { ctx.assets.open(path).use { it.readBytes() } } catch (e: IOException) { null }
+        },
+        fapi = { pathAndQuery ->
+            withContext(Dispatchers.IO) {
+                val req = Request.Builder().url("https://fapi.binance.com$pathAndQuery").header("User-Agent", "soxltakip/1.0").build()
+                http.newCall(req).execute().use { it.code to (it.body?.string() ?: "") }
+            }
+        })
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile var webError: String? = null
