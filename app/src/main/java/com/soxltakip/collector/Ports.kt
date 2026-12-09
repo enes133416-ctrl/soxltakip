@@ -37,7 +37,12 @@ data class CollectorConfig(
     val minLevels: Int,
     val wall: WallConfig,
     val initialKlineDays: Int = 30,
-    val maxBackfillSec: Long = 3L * 24 * 3600
+    val maxBackfillSec: Long = 3L * 24 * 3600,
+    /**
+     * true: BTC işlemleri, 1 dk mumları ve boşluk doldurma dahil tam BTC verisi (ana sembol).
+     * false: yalnızca BTC'nin saniyelik fiyatı (ek semboller; BTC akışı tekrar tekrar çekilmesin).
+     */
+    val fullBtc: Boolean = true
 )
 
 /** Durum bilgisi (arayüz ve bildirim için). */

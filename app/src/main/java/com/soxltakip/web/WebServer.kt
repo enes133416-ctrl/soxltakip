@@ -33,14 +33,30 @@ import kotlinx.coroutines.withContext
  */
 class WebServer(
     private val port: Int,
-    private val repo: DataRepository,
+    repos: Map<String, DataRepository>,
     private val status: StatusProvider,
     private val auth: AuthManager,
     private val assets: AssetSource,
     private val onLog: (String) -> Unit = {}
 ) {
+    /** Tek sembollü kullanım (testler). */
+    constructor(port: Int, repo: DataRepository, status: StatusProvider, auth: AuthManager, assets: AssetSource, onLog: (String) -> Unit = {}) :
+            this(port, mapOf(status.mainSymbol() to repo), status, auth, assets, onLog)
+
     private var engine: ApplicationEngine? = null
-    private val api = ApiJson(repo, status)
+    /** Her sembol için ayrı API (kendi veritabanı ve önbelleği). */
+    private val apis: Map<String, ApiJson> = repos.entries.associate { (k, r) -> k.uppercase() to ApiJson(r, status, k.uppercase()) }
+    private val api: ApiJson = apis[status.mainSymbol().uppercase()] ?: apis.values.first()
+
+    private fun apiFor(sym: String?): ApiJson? =
+        if (sym.isNullOrBlank()) api else apis[sym.trim().uppercase()]
+
+    /** ?sym= ile seçilen sembolün API'si; bilinmiyorsa 404 döner ve null verir. */
+    private suspend fun ApplicationCall.symApi(): ApiJson? {
+        val a = apiFor(request.queryParameters["sym"])
+        if (a == null) json("{\"error\":\"Bilinmeyen sembol\"}", HttpStatusCode.NotFound)
+        return a
+    }
 
     private fun ApplicationCall.authed() = auth.check(request.cookies[AuthManager.COOKIE])
 
@@ -120,49 +136,74 @@ class WebServer(
                 get("/api/status") { if (call.requireAuth()) call.json(status.statusJson()) }
                 get("/api/series") {
                     if (!call.requireAuth()) return@get
+                    val a = call.symApi() ?: return@get
                     val (f, t) = call.range()
-                    call.json(withContext(Dispatchers.IO) { api.series(f, t) })
+                    val priceOnly = call.request.queryParameters["cols"] == "p"
+                    call.json(withContext(Dispatchers.IO) { a.series(f, t, priceOnly) })
                 }
                 get("/api/klines") {
                     if (!call.requireAuth()) return@get
                     val (f, t) = call.range()
-                    val sym = if (call.request.queryParameters["sym"] == "btc") status.btcSymbol() else status.mainSymbol()
-                    call.json(withContext(Dispatchers.IO) { api.klines(sym, f * 1000, t * 1000) })
+                    val q = call.request.queryParameters["sym"]
+                    // sym=btc → BTC mumları (ana veritabanında); aksi halde o sembolün kendi mumları
+                    val a = if (q == "btc") api else (call.symApi() ?: return@get)
+                    val sym = if (q == "btc") status.btcSymbol() else a.symbol
+                    call.json(withContext(Dispatchers.IO) { a.klines(sym, f * 1000, t * 1000) })
                 }
                 get("/api/walls") {
                     if (!call.requireAuth()) return@get
+                    val a = call.symApi() ?: return@get
                     val (f, t) = call.range()
-                    call.json(withContext(Dispatchers.IO) { api.walls(f * 1000, t * 1000 + 999) })
+                    call.json(withContext(Dispatchers.IO) { a.walls(f * 1000, t * 1000 + 999) })
                 }
                 get("/api/trades/large") {
                     if (!call.requireAuth()) return@get
+                    val a = call.symApi() ?: return@get
                     val (f, t) = call.range()
-                    call.json(withContext(Dispatchers.IO) { api.largeTrades(f * 1000, t * 1000 + 999) })
+                    call.json(withContext(Dispatchers.IO) { a.largeTrades(f * 1000, t * 1000 + 999) })
                 }
                 get("/api/gaps") {
                     if (!call.requireAuth()) return@get
+                    val a = call.symApi() ?: return@get
                     val (f, t) = call.range()
-                    call.json(withContext(Dispatchers.IO) { api.gaps(f, t) })
+                    call.json(withContext(Dispatchers.IO) { a.gaps(f, t) })
                 }
                 get("/api/heatmap") {
                     if (!call.requireAuth()) return@get
+                    val a = call.symApi() ?: return@get
                     val (f, t) = call.range()
-                    call.json(withContext(Dispatchers.Default) { api.heatmap(f, t) })
+                    call.json(withContext(Dispatchers.IO) { a.heatmap(f, t) })
                 }
                 get("/api/analysis") {
                     if (!call.requireAuth()) return@get
+                    val a = call.symApi() ?: return@get
                     val (f, t) = call.range()
-                    call.json(withContext(Dispatchers.Default) { api.analysis(f, t) })
+                    call.json(withContext(Dispatchers.IO) { a.analysis(f, t) })
+                }
+                get("/api/symbols") {
+                    if (!call.requireAuth()) return@get
+                    val list = status.symbols().filter { apis.containsKey(it.uppercase()) }
+                    call.json("{\"main\":${com.soxltakip.core.Js.quote(api.symbol)},\"btc\":${com.soxltakip.core.Js.quote(status.btcSymbol())},\"symbols\":[" +
+                            list.joinToString(",") { com.soxltakip.core.Js.quote(it.uppercase()) } + "]}")
+                }
+                get("/api/compare") {
+                    if (!call.requireAuth()) return@get
+                    val a = call.symApi() ?: return@get
+                    val ref = apiFor(call.request.queryParameters["ref"])
+                    if (ref == null || ref === a) { call.json("{\"error\":\"Geçersiz karşılaştırma sembolü\"}", HttpStatusCode.BadRequest); return@get }
+                    val (f, t) = call.range()
+                    call.json(withContext(Dispatchers.IO) { a.compare(ref, f, t) })
                 }
                 get("/api/logs") { if (call.requireAuth()) call.json(withContext(Dispatchers.IO) { api.logs() }) }
                 get("/api/csv") {
                     if (!call.requireAuth()) return@get
+                    val a = call.symApi() ?: return@get
                     val (f, t) = call.range()
                     val type = call.request.queryParameters["type"] ?: "summary"
                     call.response.header(HttpHeaders.ContentDisposition,
-                        "attachment; filename=\"${status.mainSymbol()}_${type}_${f}_$t.csv\"")
+                        "attachment; filename=\"${a.symbol}_${type}_${f}_$t.csv\"")
                     call.respondTextWriter(ContentType.Text.CSV.withParameter("charset", "utf-8")) {
-                        api.csv(type, f, t, this)
+                        a.csv(type, f, t, this)
                     }
                 }
                 webSocket("/ws/live") {

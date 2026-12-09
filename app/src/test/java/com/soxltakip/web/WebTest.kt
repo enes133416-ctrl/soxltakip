@@ -131,4 +131,56 @@ class WebTest {
             server.stop()
         }
     }
+
+    @Test
+    fun multiSymbolEndpoints() {
+        val start = 1_800_000_000L
+        val main = MemRepo(); val ref = MemRepo()
+        val a = com.soxltakip.core.Synth(start, beta = 1.5, lag = 3, seed = 5, btcSeed = 77)
+        val b = com.soxltakip.core.Synth(start, beta = 1.0, lag = 1, seed = 9, btcSeed = 77, v0 = 130.0)
+        repeat(1800) { main.add(a.step()); ref.add(b.step()) }
+        val status = FakeStatus(syms = listOf("SOXLBUSDT", "NVDABUSDT"))
+        val port = ServerSocket(0).use { it.localPort }
+        val server = WebServer(port, mapOf("SOXLBUSDT" to main, "NVDABUSDT" to ref), status, AuthManager(MemAuthStore()), AssetSource { null })
+        server.start()
+        try {
+            val c = URL("http://127.0.0.1:$port/api/login").openConnection() as HttpURLConnection
+            c.requestMethod = "POST"; c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            c.outputStream.use { it.write("password=deneme123".toByteArray()) }
+            assertEquals(200, c.responseCode)
+            val cookie = c.getHeaderField("Set-Cookie").substringBefore(';')
+            fun get(path: String): Pair<Int, String> {
+                val k = URL("http://127.0.0.1:$port$path").openConnection() as HttpURLConnection
+                k.setRequestProperty("Cookie", cookie)
+                val code = k.responseCode
+                return code to ((if (code < 400) k.inputStream else k.errorStream)?.bufferedReader()?.readText() ?: "")
+            }
+            val q = "from=$start&to=${start + 1799}"
+            val syms = Json.parseToJsonElement(get("/api/symbols").second).jsonObject
+            assertEquals(2, syms["symbols"]!!.jsonArray.size)
+            // Varsayılan ana sembol, ?sym= ile diğeri
+            val s1 = Json.parseToJsonElement(get("/api/series?$q").second).jsonObject
+            val s2 = Json.parseToJsonElement(get("/api/series?sym=nvdabusdt&$q").second).jsonObject
+            assertEquals("SOXLBUSDT", s1["symbol"]!!.jsonPrimitive.content)
+            assertEquals("NVDABUSDT", s2["symbol"]!!.jsonPrimitive.content)
+            assertTrue(s2["p"]!!.jsonArray[0].jsonPrimitive.content.toDouble() > 100)
+            assertEquals(404, get("/api/series?sym=YOKBUSDT&$q").first)
+            assertEquals(200, get("/api/walls?sym=NVDABUSDT&$q").first)
+            assertTrue(get("/api/csv?sym=NVDABUSDT&type=summary&$q").second.startsWith("zaman,"))
+            // Karşılaştırma
+            assertEquals(400, get("/api/compare?ref=SOXLBUSDT&$q").first)
+            val (code, body) = get("/api/compare?ref=NVDABUSDT&$q")
+            assertEquals(200, code)
+            val cmp = Json.parseToJsonElement(body).jsonObject
+            assertEquals("SOXLB", cmp["target"]!!.jsonPrimitive.content)
+            assertEquals("NVDAB", cmp["ref"]!!.jsonPrimitive.content)
+            assertEquals(2, cmp["segments"]!!.jsonArray[0].jsonObject["peakLag"]!!.jsonPrimitive.content.toInt())
+            // Ek sembolün kendi analizi BTC'ye karşı ve kendi adıyla
+            val an = Json.parseToJsonElement(get("/api/analysis?sym=NVDABUSDT&$q").second).jsonObject
+            assertEquals("NVDAB", an["name"]!!.jsonPrimitive.content)
+        } finally {
+            server.stop()
+        }
+    }
 }

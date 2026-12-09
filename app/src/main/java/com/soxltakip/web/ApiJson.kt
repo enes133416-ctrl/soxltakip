@@ -2,6 +2,7 @@ package com.soxltakip.web
 
 import com.soxltakip.core.Analysis
 import com.soxltakip.core.BookMetrics
+import com.soxltakip.core.Compare
 import com.soxltakip.core.HeatmapBuilder
 import com.soxltakip.core.Js
 import com.soxltakip.core.Series
@@ -12,9 +13,15 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** API yanıtlarını üreten saf fonksiyonlar (Ktor'dan bağımsız, test edilebilir). */
-class ApiJson(private val repo: DataRepository, private val status: StatusProvider) {
+class ApiJson(
+    private val repo: DataRepository,
+    private val status: StatusProvider,
+    val symbol: String = status.mainSymbol()
+) {
 
     companion object {
+        /** Ağır hesaplar (analiz, karşılaştırma) aynı anda tek tane çalışsın: tabletin belleğini korur. */
+        private val HEAVY = Any()
         const val MAX_ANALYSIS_SPAN = 3L * 24 * 3600
         const val MAX_HEATMAP_SPAN = 24L * 3600
 
@@ -43,13 +50,14 @@ class ApiJson(private val repo: DataRepository, private val status: StatusProvid
         return v
     }
 
-    fun series(from: Long, to: Long): String {
+    /** priceOnly: yalnızca zaman ve fiyat (karşılaştırma çizgileri için hafif yanıt). */
+    fun series(from: Long, to: Long, priceOnly: Boolean = false): String {
         val span = to - from + 1
         val res = resolutionFor(span)
         val rows = if (res == 1) repo.summaryRows(from, to) else repo.summaryAgg(from, to, res)
         val sb = StringBuilder(rows.size * 120 + 256)
         sb.append("{\"res\":").append(res).append(",\"from\":").append(from).append(",\"to\":").append(to)
-        sb.append(",\"symbol\":").append(Js.quote(status.mainSymbol())).append(",\"btcSymbol\":").append(Js.quote(status.btcSymbol()))
+        sb.append(",\"symbol\":").append(Js.quote(symbol)).append(",\"btcSymbol\":").append(Js.quote(status.btcSymbol()))
         fun col(name: String, digits: Int, f: (SummaryRow) -> Double) {
             sb.append(",\"").append(name).append("\":[")
             for ((i, r) in rows.withIndex()) { if (i > 0) sb.append(','); Js.appendNum(sb, f(r), digits) }
@@ -59,6 +67,7 @@ class ApiJson(private val repo: DataRepository, private val status: StatusProvid
         for ((i, r) in rows.withIndex()) { if (i > 0) sb.append(','); sb.append(r.ts) }
         sb.append(']')
         col("p", 6) { if (it.bookOk && it.mid > 0) it.mid else it.lastPrice }
+        if (priceOnly) { sb.append('}'); return sb.toString() }
         col("btc", 2) { it.btcPrice }
         col("imb", 4) { it.imbalance }
         col("i05", 4) { if (it.bookOk) BookMetrics.imbalance(it.bid05, it.ask05) else Double.NaN }
@@ -151,11 +160,29 @@ class ApiJson(private val repo: DataRepository, private val status: StatusProvid
         if (to - from + 1 > MAX_ANALYSIS_SPAN) return "{\"error\":\"Analiz için en fazla 3 günlük aralık seçin.\"}"
         if (to <= from) return "{\"error\":\"Geçersiz aralık\"}"
         return cached("a:$from:$to", to) {
-            val s = Series(from, (to - from + 1).toInt())
-            repo.forEachSummary(from, to) { s.put(it) }
-            s.finish()
-            val walls = repo.wallEvents(from * 1000, to * 1000 + 999, 200_000)
-            Analysis.toJson(Analysis.run(s, walls)).toString()
+            synchronized(HEAVY) {
+                val s = loadSeries(from, to)
+                val walls = repo.wallEvents(from * 1000, to * 1000 + 999, 200_000)
+                Analysis.toJson(Analysis.run(s, walls, Js.short(symbol), Js.short(status.btcSymbol()))).toString()
+            }
+        }
+    }
+
+    fun loadSeries(from: Long, to: Long): Series {
+        val s = Series(from, (to - from + 1).toInt())
+        repo.forEachSummary(from, to) { s.put(it) }
+        return s.finish()
+    }
+
+    /** Bu sembolü (hedef) başka bir sembolle (referans) karşılaştırır. */
+    fun compare(ref: ApiJson, from: Long, to: Long): String {
+        if (to - from + 1 > MAX_ANALYSIS_SPAN) return "{\"error\":\"Karşılaştırma için en fazla 3 günlük aralık seçin.\"}"
+        if (to <= from) return "{\"error\":\"Geçersiz aralık\"}"
+        return cached("c:${ref.symbol}:$from:$to", to) {
+            synchronized(HEAVY) {
+                val pair = Compare.pair(from, to, loadSeries(from, to), ref.loadSeries(from, to))
+                Compare.toJson(Compare.run(pair, Js.short(symbol), Js.short(ref.symbol))).toString()
+            }
         }
     }
 
@@ -164,7 +191,7 @@ class ApiJson(private val repo: DataRepository, private val status: StatusProvid
         return cached("h:$from:$to", to) {
             val range = repo.midRange(from, to) ?: return@cached "{\"error\":\"Bu aralıkta emir defteri verisi yok.\"}"
             val band = status.bandPct() / 100.0
-            val b = HeatmapBuilder(from, to, 240, range.first * (1 - band), range.second * (1 + band), 160, status.tickSize())
+            val b = HeatmapBuilder(from, to, 240, range.first * (1 - band), range.second * (1 + band), 160, status.tickSize(symbol))
             repo.forEachSnapshot(from, to) { ts, mid, blob -> b.add(ts, mid, blob) }
             b.toJson()
         }
@@ -211,7 +238,7 @@ class ApiJson(private val repo: DataRepository, private val status: StatusProvid
             }
             "klines" -> {
                 out.append("sembol,zaman,acilis_ms,acilis,yuksek,dusuk,kapanis,hacim,alici_hacmi,islem_sayisi\n")
-                for (sym in listOf(status.mainSymbol(), status.btcSymbol())) {
+                for (sym in listOf(symbol, status.btcSymbol())) {
                     for (k in repo.klines(sym, from * 1000, to * 1000)) {
                         out.append(sym).append(',').append(iso.format(Instant.ofEpochMilli(k.openTime))).append(',')
                             .append(k.openTime.toString()).append(',').append(d(k.open)).append(',').append(d(k.high)).append(',')

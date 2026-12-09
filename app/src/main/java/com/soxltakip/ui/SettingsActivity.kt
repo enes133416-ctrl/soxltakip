@@ -21,6 +21,7 @@ class SettingsActivity : Activity() {
     private lateinit var s: Settings
     private lateinit var sym: EditText
     private lateinit var btc: EditText
+    private lateinit var extras: EditText
     private lateinit var band: EditText
     private lateinit var minLv: EditText
     private lateinit var wallMul: EditText
@@ -38,6 +39,8 @@ class SettingsActivity : Activity() {
             card {
                 text("Ana sembol (spot)", 13f, Ui.MUTED); sym = input("SOXLBUSDT", s.symbol)
                 text("Karşılaştırma sembolü", 13f, Ui.MUTED); btc = input("BTCUSDT", s.btcSymbol)
+                text("Ek semboller (virgülle ayırın, en fazla ${Settings.MAX_EXTRAS}). Her biri emir defteri, işlemler ve mumlarıyla tam kaydedilir.", 13f, Ui.MUTED)
+                extras = input(Settings.DEFAULT_EXTRAS, s.extraSymbols.joinToString(", "))
             }
             heading("Emir defteri kaydı")
             card {
@@ -73,7 +76,8 @@ class SettingsActivity : Activity() {
         if (wu == null || wu < 0) { toast("USDT eşiği geçersiz"); return }
         if (rd == null || rd < 1) { toast("Saklama süresi en az 1 gün"); return }
         if (pt == null || pt < 1024 || pt > 65535) { toast("Port 1024–65535 olmalı"); return }
-        s.symbol = symbol; s.btcSymbol = btcSym; s.bandPct = b; s.minLevels = ml.toInt()
+        val ex = Settings.parseSymbols(extras.text.toString()).filter { it != symbol && it != btcSym }
+        s.symbol = symbol; s.btcSymbol = btcSym; s.extraSymbols = ex; s.bandPct = b; s.minLevels = ml.toInt()
         s.wallMultiple = wm; s.wallMinUsdt = wu; s.retentionDays = rd.toInt(); s.port = pt.toInt()
         toast("Kaydedildi")
         if (CollectorService.running) {

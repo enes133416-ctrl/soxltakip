@@ -89,7 +89,8 @@ object Analysis {
         val from: Long, val to: Long, val seconds: Int, val coverage: Double,
         val priceChangePct: Double, val btcChangePct: Double,
         val horizons: List<HorizonStat>, val lag: LagStat, val event: EventStudy,
-        val predict: List<PredictStat>, val walls: List<WallGroupStat>, val summary: List<String>
+        val predict: List<PredictStat>, val walls: List<WallGroupStat>, val summary: List<String>,
+        val name: String = "SOXLB", val refName: String = "BTC"
     )
 
     fun logRet(a: DoubleArray, h: Int): DoubleArray {
@@ -248,7 +249,7 @@ object Analysis {
         }
     }
 
-    fun run(s: Series, wallEvents: List<WallEvent>): Result {
+    fun run(s: Series, wallEvents: List<WallEvent>, name: String = "SOXLB", refName: String = "BTC"): Result {
         val coverage = if (s.n == 0) 0.0 else s.mid.count { !it.isNaN() } * 100.0 / s.n
         fun change(a: DoubleArray): Double {
             val f = a.firstOrNull { !it.isNaN() } ?: return Double.NaN
@@ -260,9 +261,9 @@ object Analysis {
         val ev = eventStudy(s)
         val pr = predict(s)
         val wg = wallGroups(s, wallEvents)
-        val res = Result(s.start, s.start + s.n - 1, s.n, coverage, change(s.price), change(s.btc), hs, lag, ev, pr, wg, emptyList())
+        val res = Result(s.start, s.start + s.n - 1, s.n, coverage, change(s.price), change(s.btc), hs, lag, ev, pr, wg, emptyList(), name, refName)
         return Result(res.from, res.to, res.seconds, res.coverage, res.priceChangePct, res.btcChangePct,
-            hs, lag, ev, pr, wg, summarize(res))
+            hs, lag, ev, pr, wg, summarize(res), name, refName)
     }
 
     private fun f(d: Double, digits: Int = 2): String =
@@ -278,31 +279,32 @@ object Analysis {
     }
 
     fun summarize(r: Result): List<String> {
+        val A = r.name; val B = r.refName
         val out = ArrayList<String>()
         if (r.seconds < 600) out.add("Seçilen aralık kısa (${r.seconds} sn); sonuçlar güvenilir olmayabilir.")
-        out.add("Aralıkta SOXLB %${f(r.priceChangePct)}, BTC %${f(r.btcChangePct)} değişti. Emir defteri kapsaması %${f(r.coverage, 0)}.")
+        out.add("Aralıkta $A %${f(r.priceChangePct)}, $B %${f(r.btcChangePct)} değişti. Emir defteri kapsaması %${f(r.coverage, 0)}.")
         val h1m = r.horizons.firstOrNull { it.h == 60 }
         val h5m = r.horizons.firstOrNull { it.h == 300 }
         val bh = if (h1m != null && h1m.n >= 10) h1m else h5m
         if (bh != null && !bh.beta.isNaN()) {
             val lbl = if (bh.h == 60) "1 dakikalık" else "5 dakikalık"
-            out.add("Beta: BTC %1 hareket ettiğinde SOXLB ortalama %${f(bh.beta)} ${if (bh.beta >= 0) "aynı" else "ters"} yönde hareket etti ($lbl getirilerle, korelasyon ${f(bh.corr)} → ${strength(bh.corr)} ilişki, n=${bh.n}).")
+            out.add("Beta: $B %1 hareket ettiğinde $A ortalama %${f(bh.beta)} ${if (bh.beta >= 0) "aynı" else "ters"} yönde hareket etti ($lbl getirilerle, korelasyon ${f(bh.corr)} → ${strength(bh.corr)} ilişki, n=${bh.n}).")
         } else out.add("Beta hesaplamak için yeterli veri yok.")
         val h1 = r.horizons.firstOrNull { it.h == 1 }
         if (h1 != null && h1m != null && !h1.corr.isNaN() && !h1m.corr.isNaN()) {
             out.add("Saniyelik getirilerde korelasyon ${f(h1.corr)}, dakikalıkta ${f(h1m.corr)}. " +
-                    if (h1m.corr > h1.corr + 0.1) "Fark büyük: SOXLB, BTC'yi anında değil gecikmeyle takip ediyor." else "Kısa ve uzun vadede benzer ilişki.")
+                    if (h1m.corr > h1.corr + 0.1) "Fark büyük: $A, $B'yi anında değil gecikmeyle takip ediyor." else "Kısa ve uzun vadede benzer ilişki.")
         }
         val lag = r.lag
         if (lag.peakLag != null && !lag.peakCorr.isNaN() && lag.peakCorr > 0.05) {
-            out.add(if (lag.peakLag > 0) "Gecikme: SOXLB, BTC hareketlerine en güçlü tepkiyi ~${lag.peakLag} sn sonra veriyor (korelasyon ${f(lag.peakCorr)})."
-            else if (lag.peakLag == 0) "Gecikme: SOXLB ile BTC aynı saniye içinde hareket ediyor (korelasyon ${f(lag.peakCorr)})."
-            else "Gecikme: SOXLB, BTC'den ~${-lag.peakLag} sn ÖNCE hareket ediyor gibi görünüyor (korelasyon ${f(lag.peakCorr)}).")
-        } else out.add("Gecikme: BTC ile saniye düzeyinde belirgin bir ilişki bulunamadı.")
+            out.add(if (lag.peakLag > 0) "Gecikme: $A, $B hareketlerine en güçlü tepkiyi ~${lag.peakLag} sn sonra veriyor (korelasyon ${f(lag.peakCorr)})."
+            else if (lag.peakLag == 0) "Gecikme: $A ile $B aynı saniye içinde hareket ediyor (korelasyon ${f(lag.peakCorr)})."
+            else "Gecikme: $A, $B'den ~${-lag.peakLag} sn ÖNCE hareket ediyor gibi görünüyor (korelasyon ${f(lag.peakCorr)}).")
+        } else out.add("Gecikme: $B ile saniye düzeyinde belirgin bir ilişki bulunamadı.")
         val ev = r.event
         if (ev.count >= 3) {
             val ht = ev.halfTime
-            out.add("BTC'nin ${ev.count} büyük hareketinde (10 sn'de ≥%${f(ev.thresholdPct)}) SOXLB, BTC hareketinin ortalama %${f(ev.passThrough * 100, 0)} kadarını yansıttı" +
+            out.add("$B'nin ${ev.count} büyük hareketinde (10 sn'de ≥%${f(ev.thresholdPct)}) $A, $B hareketinin ortalama %${f(ev.passThrough * 100, 0)} kadarını yansıttı" +
                     (if (ht != null) "; tepkinin yarısına hareket bittikten ${if (ht >= 0) "$ht sn sonra" else "${-ht} sn önce (hareket sürerken)"} ulaştı." else "."))
         }
         val p30 = r.predict.firstOrNull { it.h == 30 }
@@ -321,6 +323,7 @@ object Analysis {
     }
 
     fun toJson(r: Result): JsonObject = buildJsonObject {
+        put("name", r.name); put("refName", r.refName)
         putJsonObject("range") {
             put("from", r.from); put("to", r.to); put("seconds", r.seconds)
             put("coverage", Js.num(r.coverage, 1))

@@ -101,6 +101,16 @@ class MainActivity : Activity() {
                 if (!s.lastBtc.isNaN()) append(" · ${settings.btcSymbol}: ${"%.2f".format(s.lastBtc)}")
                 if (s.backfillRunning) append("\nBoşluk dolduruluyor…")
                 e.webError?.let { append("\n⚠ $it") }
+                if (e.extras.isNotEmpty()) {
+                    append("\n\nDiğer semboller:")
+                    for (m in e.extras) {
+                        val ms = m.collector.state
+                        val ok = ms.connected && ms.bookSynced && now - ms.lastMsgMs < 10_000
+                        append("\n${if (ok) "✓" else "…"} ${m.short}")
+                        if (!ms.lastPrice.isNaN()) append("  ${"%.2f".format(ms.lastPrice)}")
+                        if (!ok) append(if (ms.connected) "  (defter senkronlanıyor)" else "  (bağlanıyor)")
+                    }
+                }
             }
         }
         val ts = Ui.tailscaleIp()
@@ -120,9 +130,13 @@ class MainActivity : Activity() {
         }
         val st = StatFs(filesDir.absolutePath)
         val used = 100.0 * (1 - st.availableBytes.toDouble() / st.totalBytes)
-        val dbFile = getDatabasePath("veri_${settings.symbol.lowercase()}.db")
-        val dbBytes = dbFile.length() + File(dbFile.path + "-wal").length()
-        val arch = File(filesDir, "arsiv_${settings.symbol.lowercase()}").listFiles()?.sumOf { it.length() } ?: 0L
+        var dbBytes = 0L
+        var arch = 0L
+        for (sy in listOf(settings.symbol) + settings.extraSymbols) {
+            val dbFile = getDatabasePath("veri_${sy.lowercase()}.db")
+            dbBytes += dbFile.length() + File(dbFile.path + "-wal").length()
+            arch += File(filesDir, "arsiv_${sy.lowercase()}").listFiles()?.sumOf { it.length() } ?: 0L
+        }
         diskTv.text = "Disk: %%%.1f dolu · Boş: %.1f GB\nVeritabanı: %.1f MB · Arşiv: %.1f MB (%d gün saklanır)".format(
             used, st.availableBytes / 1e9, dbBytes / 1e6, arch / 1e6, settings.retentionDays)
         if (e != null) {

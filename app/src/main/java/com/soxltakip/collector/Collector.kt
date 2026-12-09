@@ -176,8 +176,9 @@ class Collector(
     // ------------------------------------------------------------ WebSocket
     private fun streamsPath(): String {
         val s = sym.lowercase(); val b = btcSym.lowercase()
-        return listOf("$s@depth@100ms", "$s@aggTrade", "$s@kline_1s", "$s@kline_1m",
-            "$b@aggTrade", "$b@kline_1s", "$b@kline_1m").joinToString("/")
+        val own = listOf("$s@depth@100ms", "$s@aggTrade", "$s@kline_1s", "$s@kline_1m")
+        val btc = if (cfg.fullBtc) listOf("$b@aggTrade", "$b@kline_1s", "$b@kline_1m") else listOf("$b@kline_1s")
+        return (own + btc).joinToString("/")
     }
 
     private suspend fun wsLoop() {
@@ -493,9 +494,9 @@ class Collector(
         val btc1s = ArrayList<Kline>()
         if (toSec >= start) {
             GapFill.fetchKlines(rest.klineSource, sym, "1s", 1000, start * 1000, toSec * 1000) { soxl1s.addAll(it); delay(50) }
-            GapFill.fetchKlines(rest.klineSource, btcSym, "1s", 1000, start * 1000, toSec * 1000) { btc1s.addAll(it); delay(50) }
+            if (cfg.fullBtc) GapFill.fetchKlines(rest.klineSource, btcSym, "1s", 1000, start * 1000, toSec * 1000) { btc1s.addAll(it); delay(50) }
         }
-        val (p0, b0) = withContext(stateCtx) { lastSoxlPrice to lastBtcPrice }
+        val (p0, b0) = withContext(stateCtx) { lastSoxlPrice to (if (cfg.fullBtc) lastBtcPrice else Double.NaN) }
         val rows = GapFill.buildGapSummaries(start, toSec, trades, soxl1s, btc1s, p0, b0)
         for (r in rows) sink.summary(r, replace = false)
         sink.gap(GapRow(fromSec, toSec, kind, "$reason; emir defteri geçmişi alınamaz", filled))
@@ -507,7 +508,7 @@ class Collector(
     private suspend fun klineCatchUp() {
         val nowMs = serverNow()
         val endMs = (nowMs / 60_000 - 1) * 60_000
-        for (s in listOf(sym, btcSym)) {
+        for (s in if (cfg.fullBtc) listOf(sym, btcSym) else listOf(sym)) {
             val last = store.lastKlineOpen(s)
             val startMs = last?.plus(60_000) ?: (endMs - cfg.initialKlineDays * 24L * 3600 * 1000)
             if (startMs > endMs) continue

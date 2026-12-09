@@ -24,9 +24,11 @@
     <span id="lastPrice" class="price"></span>
   </div>
   <div id="statusbar" class="statusbar" aria-live="polite"></div>
+  <div id="marketbar" class="statusbar markets" aria-label="Diğer semboller"></div>
 </header>
 
 <nav class="controls">
+  <label>Sembol <select id="sym"></select></label>
   <label>Gün <input type="date" id="day"></label>
   <label>Başlangıç <input type="time" id="start" step="60"></label>
   <label>Süre
@@ -50,25 +52,26 @@
 <main>
   <section class="card">
     <div class="card-head">
-      <h2>Fiyat: <span class="key k1"></span><span id="symA">SOXLB</span> ve <span class="key k2"></span><span id="symB">BTC</span></h2>
+      <h2>Fiyat: <span class="key k1"></span><span id="symA">SOXLB</span>, <span class="key k2"></span><span id="symB">BTC</span> ve diğerleri</h2>
       <div class="seg" role="group" aria-label="Görünüm">
         <button type="button" data-pmode="pct" class="on">% değişim</button>
         <button type="button" data-pmode="abs">Fiyat (2 eksen)</button>
       </div>
     </div>
-    <p class="hint">% değişim görünümünde ikisi aynı ölçekte: hangisinin önce hareket ettiği doğrudan görülür.</p>
-    <div id="chPrice" class="chart"></div>
+    <div class="over-row"><span class="muted small">Karşılaştır:</span><div id="overChips" class="pills"></div></div>
+    <p class="hint" id="priceHint">% değişim görünümünde hepsi aynı ölçekte: hangisinin önce hareket ettiği doğrudan görülür.</p>
+    <div id="chPrice" class="chart tall"></div>
   </section>
 
   <section class="card">
     <div class="card-head"><h2>Emir defteri dengesi ve fiyat değişimi</h2></div>
-    <p class="hint">Üst: SOXLB % değişim. Alt: imbalance = (alış − satış) / (alış + satış); +1 tamamen alış ağırlıklı.</p>
+    <p class="hint">Üst: <span class="symShort">SOXLB</span> % değişim. Alt: imbalance = (alış − satış) / (alış + satış); +1 tamamen alış ağırlıklı.</p>
     <div id="chImb" class="chart tall"></div>
   </section>
 
   <section class="card">
     <div class="card-head"><h2>Alış / satış işlem hacmi</h2></div>
-    <p class="hint">Yukarı: agresif alış, aşağı: agresif satış (adet SOXLB).</p>
+    <p class="hint">Yukarı: agresif alış, aşağı: agresif satış (adet <span class="symShort">SOXLB</span>).</p>
     <div id="chVol" class="chart"></div>
   </section>
 
@@ -82,15 +85,29 @@
 
   <section class="card">
     <div class="card-head">
-      <h2>Analiz</h2>
+      <h2>Semboller arası karşılaştırma</h2>
+      <button id="cmpBtn" type="button" class="small-btn">Hesapla</button>
+    </div>
+    <p class="hint"><span class="symShort">SOXLB</span>'nin diğer sembollerle ilişkisi. "Önde olan": hareketi ilk başlatan sembol ve kaç saniye önce. ABD seansı: New York saatiyle hafta içi 09:30–16:00 (Türkiye saatiyle kışın 17:30–24:00); bu token'lar 7/24 işlem görür, seans dışında fiyatı yalnızca Binance'teki alıcı-satıcılar belirler.</p>
+    <div id="cmpMsg" class="muted small"></div>
+    <div class="table-wrap"><table id="tCmp"></table></div>
+    <h3>Gecikme profilleri</h3>
+    <p class="hint">Her sembolün 5 sn getirisi ile <span class="symShort">SOXLB</span>'nin k saniye sonraki 5 sn getirisi arasındaki korelasyon. Tepe sağdaysa (k &gt; 0) o sembol önde.</p>
+    <div id="chCmpLag" class="chart"></div>
+    <div id="cmpSummary"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Analiz: <span class="symShort">SOXLB</span> ve BTC</h2>
       <button id="anBtn" type="button" class="small-btn">Hesapla</button>
     </div>
     <div id="anMsg" class="muted small"></div>
     <div id="summary" class="summary"></div>
-    <h3>SOXLB – BTC getiri korelasyonu ve beta</h3>
+    <h3><span class="symShort">SOXLB</span> – BTC getiri korelasyonu ve beta</h3>
     <div class="table-wrap"><table id="tCorr"></table></div>
     <h3>Gecikme profili</h3>
-    <p class="hint">BTC'nin 5 sn getirisi ile SOXLB'nin k saniye sonraki 5 sn getirisi arasındaki korelasyon. Tepe noktası = tipik gecikme.</p>
+    <p class="hint">BTC'nin 5 sn getirisi ile <span class="symShort">SOXLB</span>'nin k saniye sonraki 5 sn getirisi arasındaki korelasyon. Tepe noktası = tipik gecikme.</p>
     <div id="chLag" class="chart short"></div>
     <h3>BTC'nin büyük hareketlerinden sonra</h3>
     <p class="hint" id="evHint">Ortalama, işaret düzeltilmiş kümülatif hareket (%). 0 = BTC hareketinin bittiği an.</p>
@@ -115,7 +132,7 @@
   </section>
 
   <section class="card">
-    <div class="card-head"><h2>CSV indir</h2></div>
+    <div class="card-head"><h2>CSV indir (<span class="symShort">SOXLB</span>)</h2></div>
     <div class="controls inline">
       <select id="csvType">
         <option value="summary">Saniyelik özet</option>

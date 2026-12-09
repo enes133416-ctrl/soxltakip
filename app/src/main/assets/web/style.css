@@ -60,6 +60,20 @@ button.link { background: none; border: none; color: var(--text-secondary); text
 .seg button.on { background: #2a3646; color: var(--text-primary); font-weight: 600; }
 .key { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin: 0 5px 0 2px; border-radius: 2px; }
 .k1 { background: var(--series-1); } .k2 { background: var(--series-2); }
+.markets:empty { display: none; }
+.markets { margin-top: 6px; }
+button.chip { min-height: 0; color: var(--text-primary); cursor: pointer; }
+button.chip.focus { border-color: var(--series-1); background: #16263a; }
+.over-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 2px; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pills button { min-height: 30px; padding: 3px 10px; font-size: 12px; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); }
+.pills button.on { color: var(--text-primary); border-color: #4a5a70; background: #222c38; }
+.pills .sw { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; opacity: .35; }
+.pills button.on .sw { opacity: 1; }
+details.cmp { margin: 6px 0; }
+details.cmp summary { cursor: pointer; font-size: 13px; padding: 4px 0; }
+details.cmp ul { margin: 4px 0 8px; padding-left: 18px; font-size: 13px; }
+td.lead { color: var(--text-primary); }
 
 .chart { width: 100%; height: 280px; }
 .chart.tall { height: 380px; }
@@ -88,6 +102,9 @@ td.l { text-align: left; }
 footer { margin-top: 16px; text-align: center; }
 @media (max-width: 600px) {
   body { padding-left: 8px; padding-right: 8px; }
+  /* Telefonda başlık (durum + sembol çipleri) kaydırınca ekranı kaplamasın */
+  header { position: static; }
   .chart { height: 240px; } .chart.tall { height: 340px; } .chart.short { height: 200px; }
   .card { padding: 10px 8px; }
 }
+#tCmp th:nth-child(2) { text-align: left; }

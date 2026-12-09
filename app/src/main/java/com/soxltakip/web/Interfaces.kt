@@ -34,6 +34,9 @@ interface StatusProvider {
     fun mainSymbol(): String
     fun btcSymbol(): String
     fun bandPct(): Double
+    /** Kaydedilen tüm semboller (ilk sıradaki ana sembol). */
+    fun symbols(): List<String> = listOf(mainSymbol())
+    fun tickSize(symbol: String): Double = tickSize()
 }
 
 interface AuthStore {

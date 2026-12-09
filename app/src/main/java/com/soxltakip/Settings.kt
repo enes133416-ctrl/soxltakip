@@ -21,6 +21,11 @@ class Settings(context: Context) : AuthStore {
         get() = p.getString("btcSymbol", "BTCUSDT")!!
         set(v) = p.edit().putString("btcSymbol", v.trim().uppercase()).apply()
 
+    /** Ana sembolle birlikte tam olarak kaydedilen ek semboller (Binance spot). */
+    var extraSymbols: List<String>
+        get() = parseSymbols(p.getString("extraSymbols", DEFAULT_EXTRAS)!!)
+        set(v) = p.edit().putString("extraSymbols", v.joinToString(",")).apply()
+
     /** Kaydedilen seviyelerin orta fiyata uzaklığı (yüzde). */
     var bandPct: Double
         get() = p.getFloat("bandPct", 2.0f).toDouble()
@@ -60,6 +65,16 @@ class Settings(context: Context) : AuthStore {
         set(v) = p.edit().putString("pwHash", v).apply()
 
     override fun passwordHash(): String? = pwHash
+
+    companion object {
+        const val DEFAULT_EXTRAS = "NVDABUSDT,QQQBUSDT,MUBUSDT,AMDBUSDT,TSMBUSDT,AVGOBUSDT"
+        const val MAX_EXTRAS = 10
+
+        /** "nvdabusdt, QQQBUSDT;x" → [NVDABUSDT, QQQBUSDT]; geçersizler ve tekrarlar atılır. */
+        fun parseSymbols(text: String): List<String> =
+            text.split(',', ' ', ';', '\n').map { it.trim().uppercase() }
+                .filter { Regex("[A-Z0-9]{5,20}").matches(it) }.distinct().take(MAX_EXTRAS)
+    }
 
     override fun loadSessions(): Map<String, Long> {
         val s = p.getString("sessions", null) ?: return emptyMap()

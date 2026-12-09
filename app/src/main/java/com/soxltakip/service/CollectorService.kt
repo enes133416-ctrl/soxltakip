@@ -149,6 +149,11 @@ class CollectorService : Service() {
             !s.bookSynced -> " · defter senkronlanıyor"
             else -> ""
         }
+        if (e.extras.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            val ok = e.markets.count { val m = it.collector.state; m.connected && m.bookSynced && now - m.lastMsgMs < 10_000 }
+            conn += " · $ok/${e.markets.size} sembol"
+        }
         if (!e.tailscale.connected) conn += " · Tailscale KAPALI"
         val text = "Kayıt yapılıyor · son veri: $ageTxt · bugünkü kayıt: ${s.recordsToday}$conn"
         getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification(text))

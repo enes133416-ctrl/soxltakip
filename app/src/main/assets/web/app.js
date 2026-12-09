@@ -9,11 +9,20 @@ const C = {
 const BLUE = ['#10223a', '#0e3d7e', '#0f4a96', '#1757ac', '#1b64be', '#2370cd', '#257de0', '#338ced', '#519ced', '#6aabf1', '#84b9f3', '#9dc8f7', '#b6d5f8', '#cce3fd'];
 const RED = ['#2e1516', '#5a1d1e', '#7a2627', '#9b3233', '#b23a3b', '#c74445', '#d65051', '#e05a5b', '#eb6263', '#f07b7b', '#f28b8b', '#f5a3a3', '#f8b4b4', '#fcd9d9'];
 
+// Karşılaştırma çizgileri: paletin kalan kategorik renkleri (mavi odak, turuncu BTC, kırmızı satış için ayrıldı)
+const OVER_COLORS = ['#00a888', '#d28e05', '#e24d8b', '#9887ef', '#0aac23', '#c4c4c4'];
+
 const S = {
   live: true, from: 0, to: 0, dur: 1800, pmode: 'pct', list: 'walls',
   series: null, klines: null, walls: [], trades: [], gaps: [], logs: [],
-  status: null, ws: null, charts: {}, symbol: 'SOXLB', btcSymbol: 'BTC', lastHeat: 0, lastAnalysis: 0, loading: false
+  status: null, ws: null, charts: {}, symbol: 'SOXLB', btcSymbol: 'BTC', lastHeat: 0, lastAnalysis: 0, loading: false,
+  // sym: odaktaki sembol (defter grafikleri, analiz, listeler bunun için); main: ana sembol
+  sym: '', main: '', syms: [], over: {}, overSel: [], cmpLast: 0, cmpGen: 0
 };
+const short = (s) => String(s || '').replace(/(USDT|USDC)$/, '');
+const symQ = () => `sym=${encodeURIComponent(S.sym)}&from=${S.from}&to=${S.to}`;
+const others = () => S.syms.filter((x) => x !== S.sym);
+const overColor = (sym) => OVER_COLORS[Math.max(0, others().indexOf(sym)) % OVER_COLORS.length];
 
 const $ = (id) => document.getElementById(id);
 const nf = (d) => new Intl.NumberFormat('tr-TR', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -87,12 +96,93 @@ function renderStatus(st) {
     st.battery.charging ? null : (st.battery.level < 30 ? 'bad' : 'warn')));
   if (st.backfill) bar.appendChild(chip('Boşluk dolduruluyor…', 'warn'));
   if (st.webError) bar.appendChild(chip(st.webError, 'bad'));
-  S.symbol = st.symbol || S.symbol; S.btcSymbol = st.btcSymbol || S.btcSymbol;
+  S.symbol = st.symbol || S.symbol;
   $('title').textContent = S.symbol + ' Takip';
-  $('symA').textContent = S.symbol; $('symB').textContent = S.btcSymbol;
   const lp = $('lastPrice'); lp.replaceChildren();
   if (st.price != null) { lp.appendChild(el('b', fmt(st.price, 4))); lp.appendChild(document.createTextNode(' ' + S.symbol + '  ·  ')); }
-  if (st.btc != null) { lp.appendChild(el('b', fmt(st.btc, 2))); lp.appendChild(document.createTextNode(' ' + S.btcSymbol)); }
+  if (st.btc != null) { lp.appendChild(el('b', fmt(st.btc, 2))); lp.appendChild(document.createTextNode(' ' + short(st.btcSymbol || S.btcSymbol))); }
+  // Tüm semboller: nokta = kayıt durumu; dokununca o sembole odaklanılır
+  const mb = $('marketbar'); mb.replaceChildren();
+  if (st.markets && st.markets.length > 1) {
+    for (const m of st.markets) {
+      const a = m.lastDataAgeSec;
+      const ok = m.connected && m.bookSynced && a >= 0 && a < 10;
+      const b = el('button', null, 'chip' + (m.symbol === S.sym ? ' focus' : ''));
+      b.type = 'button';
+      b.appendChild(el('span', null, 'dot ' + (ok ? 'good' : (m.connected ? 'warn' : 'bad'))));
+      b.appendChild(document.createTextNode(`${m.short} ${m.price == null ? '—' : fmt(m.price, m.price < 100 ? 3 : 2)}`));
+      b.title = (ok ? 'Kayıt sorunsuz' : (m.connected ? 'Emir defteri senkronlanıyor' : 'Bağlantı yok')) + ` · senkron hatası ${m.resyncsToday} · boşluk ${m.gapsToday}`;
+      b.setAttribute('aria-label', `${m.short}: ${b.title}. Odaklanmak için dokunun.`);
+      b.addEventListener('click', () => setFocus(m.symbol));
+      mb.appendChild(b);
+    }
+  }
+}
+
+// ------------------------------------------------------------------ semboller
+async function initSymbols() {
+  try {
+    const j = await api('/api/symbols');
+    S.main = j.main; S.syms = (j.symbols && j.symbols.length) ? j.symbols : [j.main];
+    S.btcSymbol = short(j.btc);
+  } catch (e) {
+    S.main = S.main || 'SOXLBUSDT'; S.syms = [S.main];
+  }
+  const saved = localStorage.getItem('sym');
+  S.sym = S.syms.includes(saved) ? saved : S.main;
+  let sel = null;
+  try { sel = JSON.parse(localStorage.getItem('over') || 'null'); } catch (e) { /* */ }
+  if (!Array.isArray(sel)) sel = ['QQQBUSDT', 'NVDABUSDT', S.main];
+  S.overSel = sel.filter((x) => S.syms.includes(x));
+  const box = $('sym'); box.replaceChildren();
+  for (const x of S.syms) { const o = el('option', short(x)); o.value = x; box.appendChild(o); }
+  box.value = S.sym;
+  box.parentElement.classList.toggle('hidden', S.syms.length < 2);
+  applySymLabels();
+}
+function applySymLabels() {
+  document.querySelectorAll('.symShort').forEach((x) => { x.textContent = short(S.sym); });
+  $('symA').textContent = short(S.sym); $('symB').textContent = S.btcSymbol;
+  renderOverChips();
+}
+function renderOverChips() {
+  const box = $('overChips'); box.replaceChildren();
+  for (const x of others()) {
+    const on = S.overSel.includes(x);
+    const b = el('button', null, on ? 'on' : ''); b.type = 'button';
+    const sw = el('span', null, 'sw'); sw.style.background = overColor(x);
+    b.appendChild(sw); b.appendChild(document.createTextNode(short(x)));
+    b.setAttribute('aria-pressed', String(on));
+    b.addEventListener('click', () => toggleOver(x));
+    box.appendChild(b);
+  }
+  box.parentElement.classList.toggle('hidden', others().length === 0);
+}
+async function toggleOver(x) {
+  const i = S.overSel.indexOf(x);
+  if (i >= 0) S.overSel.splice(i, 1); else S.overSel.push(x);
+  localStorage.setItem('over', JSON.stringify(S.overSel));
+  renderOverChips();
+  if (i < 0) await loadOverlay(x);
+  drawPrice(false);
+}
+function setFocus(x) {
+  if (!S.syms.includes(x) || x === S.sym) return;
+  S.sym = x; localStorage.setItem('sym', x); $('sym').value = x;
+  applySymLabels();
+  if (S.status) renderStatus(S.status);
+  load();
+}
+async function loadOverlay(x) {
+  try {
+    if (S.to - S.from > 3 * 86400) {
+      const k = await api(`/api/klines?sym=${encodeURIComponent(x)}&from=${S.from}&to=${S.to}`);
+      S.over[x] = { res: 60, t: k.k.map((r) => r[0] / 1000), p: k.k.map((r) => r[4]) };
+    } else {
+      const r = await api(`/api/series?sym=${encodeURIComponent(x)}&from=${S.from}&to=${S.to}&cols=p`);
+      S.over[x] = { res: r.res, t: r.t, p: r.p };
+    }
+  } catch (e) { delete S.over[x]; }
 }
 
 // ------------------------------------------------------------------ aralık seçimi
@@ -102,6 +192,8 @@ function initControls() {
   const st = new Date(Date.now() - S.dur * 1000);
   $('start').value = `${pad(st.getHours())}:${pad(st.getMinutes())}`;
   $('dur').addEventListener('change', () => { S.dur = +$('dur').value; if (S.live) load(); });
+  $('sym').addEventListener('change', () => setFocus($('sym').value));
+  $('cmpBtn').addEventListener('click', () => loadCompare(true));
   $('liveBtn').addEventListener('click', () => setLive(!S.live));
   $('loadBtn').addEventListener('click', () => { setLive(false, true); load(); });
   $('day').addEventListener('change', () => setLive(false, true));
@@ -119,7 +211,7 @@ function initControls() {
   $('anBtn').addEventListener('click', () => loadAnalysis(true));
   $('csvBtn').addEventListener('click', () => {
     computeRange();
-    location.href = `/api/csv?type=${encodeURIComponent($('csvType').value)}&from=${S.from}&to=${S.to}`;
+    location.href = `/api/csv?type=${encodeURIComponent($('csvType').value)}&${symQ()}`;
   });
 }
 
@@ -199,10 +291,9 @@ window.addEventListener('resize', () => Object.values(S.charts).forEach((c) => c
 
 // ------------------------------------------------------------------ seri verisi
 function col(name) { return S.series ? S.series[name] : []; }
-function pairs(name, f) {
+function gapPairs(t, v, res, f) {
   // Veri olmayan aralıklarda çizgi kesilir (eksik noktalar düz çizgiyle birleştirilmez).
-  const t = col('t'), v = col(name), out = [];
-  const res = S.series ? S.series.res : 1;
+  const out = [];
   const gap = Math.max(5, res * 3);
   for (let i = 0; i < t.length; i++) {
     if (i > 0 && t[i] - t[i - 1] > gap) out.push([(t[i - 1] + res) * 1000, null]);
@@ -210,6 +301,8 @@ function pairs(name, f) {
   }
   return out;
 }
+function pairs(name, f) { return gapPairs(col('t'), col(name), S.series ? S.series.res : 1, f); }
+const toPct = (arr) => { const b = firstVal(arr.map((x) => x[1])); return arr.map(([t, v]) => [t, v == null || !b ? null : (v / b - 1) * 100]); };
 function firstVal(a) { for (const x of a) if (x != null) return x; return null; }
 
 function drawPrice(reset) {
@@ -223,27 +316,33 @@ function drawPrice(reset) {
     pA = pairs('p'); pB = pairs('btc');
   }
   const opt = baseOpt();
+  const nameA = short(S.sym);
+  $('priceHint').textContent = S.pmode === 'pct'
+    ? '% değişim görünümünde hepsi aynı ölçekte: hangisinin önce hareket ettiği doğrudan görülür.'
+    : `Fiyat görünümünde yalnızca ${nameA} ve ${S.btcSymbol} gösterilir; karşılaştırma için % değişime geçin.`;
   if (S.pmode === 'pct') {
-    const a0 = firstVal(pA.map((x) => x[1])), b0 = firstVal(pB.map((x) => x[1]));
-    const pa = pA.map(([t, v]) => [t, v == null || !a0 ? null : (v / a0 - 1) * 100]);
-    const pb = pB.map(([t, v]) => [t, v == null || !b0 ? null : (v / b0 - 1) * 100]);
+    const pa = toPct(pA), pb = toPct(pB);
+    const overs = others().filter((x) => S.overSel.includes(x) && S.over[x]).map((x) => {
+      const o = S.over[x], color = overColor(x);
+      return lineSeries(short(x), toPct(gapPairs(o.t, o.p, o.res)), color, { lineStyle: { width: 1.5, color } });
+    });
     Object.assign(opt, {
       grid: { left: 8, right: 12, top: 28, bottom: 24, containLabel: true },
       legend: { top: 0, left: 0, textStyle: { color: C.text2 }, icon: 'roundRect', itemHeight: 3, itemWidth: 14 },
       xAxis: timeAxis(0),
       yAxis: valAxis({ axisLabel: { color: C.text2, formatter: (v) => '%' + fmt(v, 2) } }),
       tooltip: Object.assign(baseOpt().tooltip, { formatter: (ps) => tipRows(ps, 3).replace(/<b>/g, '<b>%') }),
-      series: [lineSeries(S.symbol, pa, C.s1), lineSeries(S.btcSymbol, pb, C.s2)]
+      series: [lineSeries(nameA, pa, C.s1, { z: 3, lineStyle: { width: 2.5, color: C.s1 } }), lineSeries(S.btcSymbol, pb, C.s2), ...overs]
     });
   } else {
     Object.assign(opt, {
       grid: { left: 8, right: 8, top: 28, bottom: 24, containLabel: true },
       legend: { top: 0, left: 0, textStyle: { color: C.text2 }, icon: 'roundRect', itemHeight: 3, itemWidth: 14 },
       xAxis: timeAxis(0),
-      yAxis: [valAxis({ name: S.symbol, nameTextStyle: { color: C.s1 }, axisLabel: { color: C.text2 } }),
+      yAxis: [valAxis({ name: nameA, nameTextStyle: { color: C.s1 }, axisLabel: { color: C.text2 } }),
         valAxis({ name: S.btcSymbol, nameTextStyle: { color: C.s2 }, splitLine: { show: false }, axisLabel: { color: C.text2 } })],
       tooltip: Object.assign(baseOpt().tooltip, { formatter: (ps) => tipRows(ps, (p) => (p.seriesIndex === 0 ? 4 : 2)) }),
-      series: [lineSeries(S.symbol, pA, C.s1), lineSeries(S.btcSymbol, pB, C.s2, { yAxisIndex: 1 })]
+      series: [lineSeries(nameA, pA, C.s1), lineSeries(S.btcSymbol, pB, C.s2, { yAxisIndex: 1 })]
     });
   }
   c.setOption(opt, { notMerge: true });
@@ -265,7 +364,7 @@ function drawImb() {
       valAxis({ gridIndex: 1, min: -1, max: 1, scale: false, axisLabel: { color: C.text2, formatter: (v) => fmt(v, 1) } })],
     tooltip: Object.assign(baseOpt().tooltip, { formatter: (ps) => tipRows(ps, (x) => (x.seriesIndex === 0 ? 3 : 3)) }),
     series: [
-      lineSeries(S.symbol + ' % değişim', pct, C.s1, { xAxisIndex: 0, yAxisIndex: 0 }),
+      lineSeries(short(S.sym) + ' % değişim', pct, C.s1, { xAxisIndex: 0, yAxisIndex: 0 }),
       lineSeries('±%0.5', pairs('i05'), C.s3, { xAxisIndex: 1, yAxisIndex: 1, lineStyle: { width: 1.5, color: C.s3 } }),
       lineSeries('±%1', pairs('i1'), C.s4, { xAxisIndex: 1, yAxisIndex: 1, lineStyle: { width: 1.5, color: C.s4 } }),
       lineSeries('±%2', pairs('i2'), C.s7, { xAxisIndex: 1, yAxisIndex: 1, lineStyle: { width: 1.5, color: C.s7 } }),
@@ -313,7 +412,7 @@ async function loadHeat() {
   const c = chart('chHeat');
   S.lastHeat = Date.now();
   let h;
-  try { h = await api(`/api/heatmap?from=${S.from}&to=${S.to}`); } catch (e) { return; }
+  try { h = await api(`/api/heatmap?${symQ()}`); } catch (e) { return; }
   if (h.error) { $('hmMsg').textContent = h.error; c.clear(); return; }
   $('hmMsg').textContent = `${h.snapshots} snapshot · fiyat adımı ${fmt(h.pStep, 4)} · ${h.cols} zaman dilimi`;
   const data = [];
@@ -382,14 +481,14 @@ async function loadAnalysis(force) {
   S.lastAnalysis = Date.now();
   $('anMsg').textContent = 'Hesaplanıyor…';
   let a;
-  try { a = await api(`/api/analysis?from=${S.from}&to=${S.to}`); } catch (e) { $('anMsg').textContent = ''; return; }
+  try { a = await api(`/api/analysis?${symQ()}`); } catch (e) { $('anMsg').textContent = ''; return; }
   if (a.error) { $('anMsg').textContent = a.error; return; }
   $('anMsg').textContent = `${fmt(a.range.seconds, 0)} sn · emir defteri kapsaması %${fmt(a.range.coverage, 0)}`;
   const sm = $('summary'); sm.replaceChildren();
   sm.appendChild(el('b', 'Özet'));
   const ul = el('ul'); a.summary.forEach((s) => ul.appendChild(el('li', s))); sm.appendChild(ul);
 
-  table('tCorr', ['Ufuk', 'Korelasyon', 'Beta (BTC %1 → SOXLB %)', 'Örnek'],
+  table('tCorr', ['Ufuk', 'Korelasyon', `Beta (${S.btcSymbol} %1 → ${short(S.sym)} %)`, 'Örnek'],
     a.corr.map((r) => [r.label, fmt(r.corr, 3), r.beta == null ? '—' : '%' + fmt(r.beta, 3), fmt(r.n, 0)]));
 
   const rows = [];
@@ -436,16 +535,117 @@ async function loadAnalysis(force) {
     yAxis: valAxis({ axisLabel: { color: C.text2, formatter: (v) => '%' + fmt(v, 2) } }),
     tooltip: Object.assign(baseOpt().tooltip, { formatter: (ps) => `<div style="color:${C.text2}">${ps[0].value[0]} sn</div>` + ps.map((p) => `<div><b>%${esc(fmt(p.value[1], 3))}</b> <span style="color:${C.text2}">${esc(p.seriesName)}</span></div>`).join('') }),
     series: [
-      lineSeries(S.symbol, a.event.k.map((k, i) => [k, a.event.soxl[i]]), C.s1, { sampling: undefined }),
+      lineSeries(short(S.sym), a.event.k.map((k, i) => [k, a.event.soxl[i]]), C.s1, { sampling: undefined }),
       lineSeries(S.btcSymbol, a.event.k.map((k, i) => [k, a.event.btc[i]]), C.s2, { sampling: undefined })
     ]
   });
   ec.setOption(eo, { notMerge: true });
 }
 
+// ------------------------------------------------------------------ semboller arası karşılaştırma
+function mainH(seg) {
+  if (!seg) return null;
+  const h1 = seg.corr.find((x) => x.h === 60);
+  if (h1 && h1.n >= 10 && h1.corr != null) return h1;
+  const h5 = seg.corr.find((x) => x.h === 300);
+  return h5 && h5.corr != null ? h5 : null;
+}
+function corrCell(seg) {
+  const h = mainH(seg);
+  return h ? fmt(h.corr, 2) + (h.h === 300 ? ' (5 dk)' : '') : '—';
+}
+function leadTxt(seg, refName, focusName) {
+  if (!seg || seg.peakLag == null || seg.peakCorr == null || seg.peakCorr <= 0.05) return '—';
+  const k = seg.peakLag;
+  return k > 0 ? `${refName} ${k} sn önde` : (k < 0 ? `${focusName} ${-k} sn önde` : 'Aynı anda');
+}
+
+function renderCompare(refs, res, focus) {
+  const fN = short(focus);
+  const rows = refs.map((r) => {
+    const c = res[r], n = short(r);
+    if (!c) return [n, { t: '…', c: 'l' }, '', '', '', '', ''];
+    if (c.error) return [n, { t: c.error, c: 'l' }, '', '', '', '', ''];
+    const seg = (k) => c.segments.find((x) => x.key === k);
+    const all = seg('all'), h = mainH(all);
+    return [n, { t: leadTxt(all, n, fN), c: 'lead l' }, corrCell(all), h && h.beta != null ? fmt(h.beta, 2) : '—',
+      corrCell(seg('us')), corrCell(seg('off')), c.refChangePct == null ? '—' : '%' + fmt(c.refChangePct, 2)];
+  });
+  table('tCmp', ['Sembol', 'Önde olan', 'Kor. (1 dk)', `Beta (→ ${fN})`, 'ABD seansı', 'Seans dışı', 'Değişim'], rows);
+
+  // Gecikme profilleri: her referans için bir çizgi
+  const lc = chart('chCmpLag');
+  const lines = refs.filter((r) => res[r] && !res[r].error).map((r) => {
+    const all = res[r].segments.find((x) => x.key === 'all');
+    const color = overColor(r);
+    return lineSeries(short(r), all.profile.filter((x) => x[1] != null), color, { sampling: undefined, lineStyle: { width: 1.5, color } });
+  });
+  const lo = baseOpt();
+  Object.assign(lo, {
+    dataZoom: [],
+    legend: { top: 0, left: 0, textStyle: { color: C.text2 }, icon: 'roundRect', itemHeight: 3, itemWidth: 14 },
+    grid: { left: 8, right: 12, top: 28, bottom: 28, containLabel: true },
+    xAxis: { type: 'value', name: 'gecikme (sn)', nameLocation: 'middle', nameGap: 22, nameTextStyle: { color: C.text2 }, min: -30, max: 30,
+      axisLine: { lineStyle: { color: C.axis } }, splitLine: { show: false }, axisLabel: { color: C.text2 } },
+    yAxis: valAxis({ scale: false }),
+    tooltip: Object.assign(baseOpt().tooltip, { formatter: (ps) => `<div style="color:${C.text2}">${ps[0].value[0]} sn</div>` +
+      ps.map((p) => `<div><span style="display:inline-block;width:12px;height:2px;background:${p.color};vertical-align:middle;margin-right:6px"></span><b>${esc(fmt(p.value[1], 3))}</b> <span style="color:${C.text2}">${esc(p.seriesName)}</span></div>`).join('') }),
+    series: lines
+  });
+  lc.setOption(lo, { notMerge: true });
+
+  // Sembol başına düz Türkçe özet (en güçlü ilişki açık)
+  const box = $('cmpSummary'); box.replaceChildren();
+  let best = null, bestC = -2;
+  for (const r of refs) {
+    const c = res[r]; if (!c || c.error) continue;
+    const h = mainH(c.segments.find((x) => x.key === 'all'));
+    if (h && h.corr > bestC) { bestC = h.corr; best = r; }
+  }
+  for (const r of refs) {
+    const c = res[r]; if (!c || c.error || !c.summary) continue;
+    const d = el('details', null, 'cmp summary'); if (r === best) d.open = true;
+    const all = c.segments.find((x) => x.key === 'all');
+    d.appendChild(el('summary', `${fN} ↔ ${short(r)} · korelasyon ${corrCell(all)} · ${leadTxt(all, short(r), fN)}`));
+    const ul = el('ul'); c.summary.forEach((x) => ul.appendChild(el('li', x))); d.appendChild(ul);
+    box.appendChild(d);
+  }
+}
+
+async function loadCompare(force) {
+  const card = $('tCmp').closest('.card');
+  const refs = others();
+  card.classList.toggle('hidden', refs.length === 0);
+  if (!refs.length) return;
+  // Canlıda periyodik yenile: uzun aralıklar ağır olduğu için daha seyrek
+  const every = S.to - S.from > 4 * 3600 ? 600000 : 120000;
+  if (!force && (!S.live || Date.now() - S.cmpLast < every)) return;
+  S.cmpLast = Date.now();
+  const gen = ++S.cmpGen;
+  const focus = S.sym, from = S.from, to = S.to;
+  if (to - from + 1 > 3 * 86400) {
+    $('cmpMsg').textContent = 'Karşılaştırma için en fazla 3 günlük aralık seçin.';
+    table('tCmp', [], []); $('cmpSummary').replaceChildren(); chart('chCmpLag').clear();
+    return;
+  }
+  const res = {};
+  let i = 0;
+  for (const r of refs) {
+    $('cmpMsg').textContent = `Hesaplanıyor… (${++i}/${refs.length})`;
+    try { res[r] = await api(`/api/compare?sym=${encodeURIComponent(focus)}&ref=${encodeURIComponent(r)}&from=${from}&to=${to}`); }
+    catch (e) { res[r] = { error: 'Alınamadı' }; }
+    if (gen !== S.cmpGen) return; // bu arada odak/aralık değişti
+    renderCompare(refs, res, focus);
+  }
+  const any = refs.map((r) => res[r]).find((c) => c && !c.error);
+  $('cmpMsg').textContent = any
+    ? `${short(focus)} bu aralıkta %${fmt(any.targetChangePct, 2)} · ${fmt(to - from + 1, 0)} sn · korelasyon ve beta 1 dk getirilerle`
+    : '';
+}
+
 // ------------------------------------------------------------------ listeler
 async function loadList() {
-  const q = `from=${S.from}&to=${S.to}`;
+  const q = symQ();
   try {
     if (S.list === 'walls') {
       const w = await api(`/api/walls?${q}`); S.walls = w.events;
@@ -477,17 +677,22 @@ async function load() {
   document.querySelectorAll('.card').forEach((c) => c.classList.add('loading'));
   try {
     const span = S.to - S.from;
-    const reqs = [api(`/api/series?from=${S.from}&to=${S.to}`), api(`/api/walls?from=${S.from}&to=${S.to}`)];
+    const q = symQ();
+    const reqs = [api(`/api/series?${q}`), api(`/api/walls?${q}`)];
     if (span > 3 * 86400) {
-      reqs.push(api(`/api/klines?from=${S.from}&to=${S.to}`), api(`/api/klines?sym=btc&from=${S.from}&to=${S.to}`));
+      reqs.push(api(`/api/klines?${q}`), api(`/api/klines?sym=btc&from=${S.from}&to=${S.to}`));
     }
+    S.over = {};
+    const ovP = Promise.all(others().filter((x) => S.overSel.includes(x)).map(loadOverlay));
     const [ser, walls, ka, kb] = await Promise.all(reqs);
     S.series = ser; S.walls = walls.events;
     S.klines = ka ? { a: ka.k, b: kb.k } : null;
     drawPrice(true); drawImb(); drawVol();
+    ovP.then(() => drawPrice(false));
     echarts.connect([chart('chPrice'), chart('chImb'), chart('chVol'), chart('chHeat')]);
     loadHeat();
     loadAnalysis(true);
+    loadCompare(true);
     loadList();
   } catch (e) {
     console.error(e);
@@ -499,7 +704,27 @@ async function load() {
 
 // ------------------------------------------------------------------ canlı
 const LIVE_COLS = ['p', 'btc', 'imb', 'i05', 'i1', 'i2', 'bid1', 'ask1', 'bid2', 'ask2', 'spread', 'buy', 'sell', 'bbuy', 'bsell', 'ok'];
-let redrawPending = false;
+let redrawPending = false, redrawAll = false;
+function scheduleRedraw(all) {
+  redrawAll = redrawAll || all;
+  if (redrawPending) return;
+  redrawPending = true;
+  requestAnimationFrame(() => {
+    redrawPending = false;
+    drawPrice(false);
+    if (redrawAll) { drawImb(); drawVol(); $('rangeInfo').textContent = `Canlı · ${tDMHM(S.from * 1000)} → ${tHMS(S.to * 1000)}`; }
+    redrawAll = false;
+  });
+}
+// Karşılaştırma sembolünün canlı fiyatı: çizgiye ekle
+function onOverTick(sym, row) {
+  const o = S.over[sym];
+  if (!S.live || !o || o.res !== 1 || row.p == null) return;
+  if (o.t.length && row.t <= o.t[o.t.length - 1]) return;
+  o.t.push(row.t); o.p.push(row.p);
+  while (o.t.length && o.t[0] < S.from) { o.t.shift(); o.p.shift(); }
+  scheduleRedraw(false);
+}
 
 function onTick(row) {
   if (!S.live || !S.series || S.series.res !== 1) return;
@@ -510,16 +735,10 @@ function onTick(row) {
   S.to = row.t; S.from = S.to - S.dur + 1;
   while (s.t.length && s.t[0] < S.from) { s.t.shift(); for (const k of LIVE_COLS) s[k].shift(); }
   if (row.walls && row.walls.length) S.walls = row.walls.concat(S.walls).slice(0, 2000);
-  if (!redrawPending) {
-    redrawPending = true;
-    requestAnimationFrame(() => {
-      redrawPending = false;
-      drawPrice(false); drawImb(); drawVol();
-      $('rangeInfo').textContent = `Canlı · ${tDMHM(S.from * 1000)} → ${tHMS(S.to * 1000)}`;
-    });
-  }
+  scheduleRedraw(true);
   if (Date.now() - S.lastHeat > 20000) loadHeat();
   loadAnalysis(false);
+  loadCompare(false);
   if (S.list === 'walls' && row.walls && row.walls.length) loadList();
 }
 
@@ -541,7 +760,7 @@ function connectWs() {
         if (S.status && S.status.backfill && !m.status.backfill && S.live) setTimeout(load, 1500);
         renderStatus(m.status);
       }
-      if (m.row) onTick(m.row);
+      if (m.row) { if (!m.sym || m.sym === S.sym) onTick(m.row); else onOverTick(m.sym, m.row); }
     } catch (e) { /* yok say */ }
   };
   ws.onclose = () => { if (S.ws === ws) S.ws = null; setTimeout(connectWs, 3000); };
@@ -570,6 +789,7 @@ async function start() {
   if (started) return;
   started = true;
   heatLegend();
+  await initSymbols();
   try { renderStatus(await api('/api/status')); } catch (e) { started = false; return; }
   await load();
   connectWs();

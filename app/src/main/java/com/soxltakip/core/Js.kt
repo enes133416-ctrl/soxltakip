@@ -44,4 +44,7 @@ object Js {
         sb.append('"')
         return sb.toString()
     }
+
+    /** "SOXLBUSDT" → "SOXLB" (ekranda kısa ad). */
+    fun short(symbol: String): String = symbol.removeSuffix("USDT").removeSuffix("USDC").ifEmpty { symbol }
 }

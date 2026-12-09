@@ -54,8 +54,14 @@ class MemRepo : DataRepository {
     override fun logs(limit: Int) = listOf(System.currentTimeMillis() to "Toplayıcı başladı (deneme)")
 }
 
-class FakeStatus(val flow: MutableSharedFlow<String> = MutableSharedFlow(replay = 1, extraBufferCapacity = 8)) : StatusProvider {
-    override fun statusJson() = """{"connected":true,"bookSynced":true,"lastDataAgeSec":0,"lastRecordAgeSec":0,"recordsToday":7200,"resyncsToday":1,"gapsToday":1,"wallEventsToday":12,"backfill":false,"lastError":null,"webError":null,"ws":"wss://stream.binance.com:9443","rest":"https://api.binance.com","symbol":"SOXLBUSDT","btcSymbol":"BTCUSDT","price":35.705,"btc":47631.2,"imbalance":0.12,"queue":0,"uptimeSec":100,"disk":{"usedPct":31.2,"freeGb":176.4,"dbMb":120.5,"archiveMb":0},"battery":{"level":87,"charging":true},"now":${System.currentTimeMillis()}}"""
+class FakeStatus(
+    val flow: MutableSharedFlow<String> = MutableSharedFlow(replay = 1, extraBufferCapacity = 64),
+    val syms: List<String> = listOf("SOXLBUSDT"),
+    /** Durum JSON'unun sonuna eklenecek alanlar (ör. ,"markets":[…]). */
+    val extraJson: () -> String = { "" }
+) : StatusProvider {
+    override fun symbols() = syms
+    override fun statusJson() = """{"connected":true,"bookSynced":true,"lastDataAgeSec":0,"lastRecordAgeSec":0,"recordsToday":7200,"resyncsToday":1,"gapsToday":1,"wallEventsToday":12,"backfill":false,"lastError":null,"webError":null,"ws":"wss://stream.binance.com:9443","rest":"https://api.binance.com","symbol":"SOXLBUSDT","btcSymbol":"BTCUSDT","price":35.705,"btc":47631.2,"imbalance":0.12,"queue":0,"uptimeSec":100,"disk":{"usedPct":31.2,"freeGb":176.4,"dbMb":120.5,"archiveMb":0},"battery":{"level":87,"charging":true},"now":${System.currentTimeMillis()}${extraJson()}}"""
     override val live: SharedFlow<String> get() = flow
     override fun tickSize() = 0.01
     override fun mainSymbol() = "SOXLBUSDT"

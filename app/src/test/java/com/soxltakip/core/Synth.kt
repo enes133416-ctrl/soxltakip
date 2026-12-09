@@ -19,11 +19,15 @@ class Synth(
     val beta: Double = 1.5,
     val lag: Int = 3,
     seed: Long = 42,
-    val imbDrift: Double = 0.00008
+    val imbDrift: Double = 0.00008,
+    /** Verilirse BTC bu kaynaktan üretilir: aynı tohumlu birden çok Synth aynı BTC yolunu paylaşır. */
+    btcSeed: Long? = null,
+    val v0: Double = 35.7
 ) {
     class Second(val row: SummaryRow, val blob: ByteArray, val walls: List<WallEvent>, val trades: List<AggTrade>)
 
     private val rnd = Random(seed)
+    private val btcRnd = if (btcSeed != null) Random(btcSeed) else rnd
     private val tickE8 = 1_000_000L
     var ts = startTs
         private set
@@ -32,7 +36,6 @@ class Synth(
     private var own = 0.0
     private var imb = 0.0
     private val btc0 = btc
-    private val v0 = 35.7
     private val walls = HashMap<Long, Double>() // fiyatE8 (alış +, satış -) → miktar
     private val detector = WallDetector(WallConfig(multiple = 5.0, minNotional = 2000.0))
     private val tape = TradeTape(windowMs = 3000)
@@ -40,8 +43,8 @@ class Synth(
 
     fun step(): Second {
         // BTC
-        var r = rnd.nextGaussian() * 0.00025
-        if (rnd.nextDouble() < 0.004) r += (if (rnd.nextBoolean()) 1 else -1) * 0.0025
+        var r = btcRnd.nextGaussian() * 0.00025
+        if (btcRnd.nextDouble() < 0.004) r += (if (btcRnd.nextBoolean()) 1 else -1) * 0.0025
         btc *= exp(r)
         btcHist.add(btc)
         val lagged = btcHist[maxOf(0, btcHist.size - 1 - lag)]

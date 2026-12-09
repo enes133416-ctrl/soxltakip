@@ -1,6 +1,6 @@
 # SOXLB Takip
 
-Binance'teki **SOXLB/USDT** (spot) fiyatının emir defterinden ve **BTC** fiyatından ne kadar ve ne kadar gecikmeyle etkilendiğini ölçen, tablette 7/24 çalışan Android uygulaması. Veriler tablette saklanır; dashboard'a telefondan Tailscale ile erişilir.
+Binance'teki **SOXLB/USDT** (spot) fiyatının emir defterinden, **BTC** fiyatından ve büyük yarı iletken / Nasdaq hisse token'larından (**NVDAB, QQQB, MUB, AMDB, TSMB, AVGOB**) ne kadar ve ne kadar gecikmeyle etkilendiğini ölçen, tablette 7/24 çalışan Android uygulaması. Veriler tablette saklanır; dashboard'a telefondan Tailscale ile erişilir.
 
 > Yalnızca analiz aracıdır: emir vermez, API anahtarı kullanmaz (Binance'in herkese açık verisi).
 
@@ -44,13 +44,17 @@ Sonra **"Bitti — kaydı başlat"**'a dokunun. Ana ekranda durum, disk kullanı
 
 ## Dashboard'da neler var
 - **Durum çubuğu:** bağlantı, son veri zamanı, senkron hataları, bugünkü boşluklar, disk, pil/şarj.
+- **Sembol çipleri:** her sembolün anlık fiyatı ve kayıt durumu (yeşil = sorunsuz). Bir çipe veya **Sembol** seçicisine dokununca grafikler, analiz, listeler ve CSV o sembole geçer.
 - **Gün/saat seçici** ve **Canlı** mod (her saniye güncellenir).
-- **Grafikler:** SOXLB ve BTC fiyatı (% değişim veya iki eksenli fiyat), imbalance ve ±%0.5/1/2 bant dengesi ile fiyat değişimi, saniyelik alış/satış hacmi, emir defteri ısı haritası (duvarlar parlak çizgi olarak görünür), duvar olayları ve büyük işlemler listesi.
+- **Grafikler:** seçili sembol, BTC ve **Karşılaştır** ile açtığınız diğer semboller aynı % ölçekte (veya seçili sembol + BTC iki eksenli fiyat), imbalance ve ±%0.5/1/2 bant dengesi ile fiyat değişimi, saniyelik alış/satış hacmi, emir defteri ısı haritası (duvarlar parlak çizgi olarak görünür), duvar olayları ve büyük işlemler listesi.
 - **Analiz paneli** (sunucuda hesaplanır, önbelleklenir): 1 sn/10 sn/1 dk/5 dk korelasyon ve beta, gecikme profili, BTC'nin büyük hareketlerinden sonra SOXLB tepkisi, imbalance'ın sonraki 5/30/60 sn fiyatı açıklama gücü (korelasyon + R²), duvar olaylarından sonra ortalama fiyat hareketi ve sade Türkçe özet.
-- **CSV indirme:** saniyelik özet, ham işlemler, duvar olayları, 1 dk mumlar.
+- **Semboller arası karşılaştırma:** seçili sembolün her diğer sembolle korelasyonu, betası, **hangisinin kaç saniye önde** olduğu ve gecikme profilleri; **ABD seansı** (New York 09:30–16:00, Türkiye saatiyle kışın 17:30–24:00) ve **seans dışı** ayrı ayrı. Bu token'lar 7/24 işlem görür; seans dışında fiyatı yalnızca Binance'teki alıcı-satıcılar belirler.
+- **CSV indirme** (seçili sembol için): saniyelik özet, ham işlemler, duvar olayları, 1 dk mumlar.
 
 ## Nasıl çalışır (kısaca)
 - Binance WebSocket: SOXLBUSDT `depth@100ms`, `aggTrade`, `kline_1s`, `kline_1m`; BTCUSDT `aggTrade`, `kline_1s`, `kline_1m`.
+- **Ek semboller** (varsayılan NVDAB, QQQB, MUB, AMDB, TSMB, AVGOB; Ayarlar'dan değiştirilebilir, en fazla 10): her biri SOXLB ile aynı şekilde — kendi bağlantısı, tam emir defteri, duvar takibi, ham işlemler, mumlar, boşluk doldurma — ayrı bir veritabanına kaydedilir. BTC'nin ağır işlem akışını yalnızca ana sembol çeker; ek semboller BTC'nin saniyelik fiyatını alır.
+- Gerçek CME Nasdaq vadelisi (NQ) ve borsadaki gerçek NVDA'nın anlık emir defteri ücretli/lisanslı veri olduğu için eklenmedi; Nasdaq için **QQQB** kullanılır.
 - **Tam emir defteri:** resmi "local order book" yöntemi (REST snapshot + diff akışı, `lastUpdateId`/`U`/`u` kontrolü). Sıra bozulursa otomatik yeniden senkron yapılır ve günlüğe yazılır.
 - **Her saniye** kaydedilir: ±%2 bant içindeki (her tarafta en az 100) seviye, en iyi alış/satış, spread, toplam hacimler, imbalance, bant hacimleri, o saniyenin alış/satış hacmi, işlem sayısı, en büyük işlem, BTC fiyatı ve hacmi. Ham aggTrade'ler tek tek saklanır.
 - **Emir duvarları:** banttaki medyan seviyenin 5 katı (ve en az 5.000 USDT) emirler takip edilir; belirdi/büyüdü/küçüldü/kayboldu olayları, o fiyattaki işlemlerle karşılaştırılarak **yendi / kısmen yendi / çekildi** diye etiketlenir.
