@@ -60,6 +60,11 @@ android {
         }
     }
 
+    sourceSets {
+        // Akıl hocası sayfası (docs/) APK'nın assets köküne girer ve /hoca/ altında sunulur.
+        getByName("main") { assets.srcDir("../docs") }
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
     }

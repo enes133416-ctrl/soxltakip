@@ -32,6 +32,9 @@ jobs:
       - name: Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Akıl hocası motor testleri
+        run: node --test hoca-test/*.test.js
+
       - name: Birim testleri
         run: ./gradlew --no-daemon :app:testDebugUnitTest
 

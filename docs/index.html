@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOXL Akıl Hocası</title>
+<meta name="description" content="SOXLUSDT perp için canlı Binance verisiyle kısa vadeli long/short planı: giriş, TP, stop, kaldıraç ve likidasyon.">
+<meta name="theme-color" content="#16191c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="hoca.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>SOXL Akıl Hocası</h1>
+    <span class="sym">SOXLUSDT Perp · Binance</span>
+  </div>
+  <div class="ticker">
+    <span class="px" id="px">—</span>
+    <span class="chg" id="chg"></span>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="conn"><span class="dot" id="dot"></span><span id="connTxt">Bağlanıyor…</span></div>
+</header>
+
+<div class="banner" id="banner" hidden></div>
+
+<main class="grid">
+  <section class="verdict" id="verdict" aria-live="polite">
+    <div class="vhead">
+      <span class="tag" id="vtag">Analiz</span>
+      <span class="stamp" id="vstamp"></span>
+    </div>
+    <h2 id="vtitle">Veriler yükleniyor…</h2>
+    <p class="vsub" id="vsub">Binance'ten son 25 saatin 1 dk mumları, emir defteri ve funding çekiliyor.</p>
+    <div class="askrow">
+      <button class="ask" id="ask" type="button">Şimdi ne yapayım?</button>
+      <div class="conf" id="conf" hidden><span>Güven</span><div class="bar"><i id="confBar"></i></div><b id="confTxt"></b></div>
+    </div>
+    <div id="orders"></div>
+    <ul class="why" id="why"></ul>
+    <ul class="warn" id="warn"></ul>
+    <ul class="trig" id="trig"></ul>
+  </section>
+
+  <section class="chartbox">
+    <div class="fig" id="fig"><canvas id="cv" aria-label="Son 2 saatin 1 dk mumları, destek ve dirençler"></canvas></div>
+    <div class="legend"><span class="lg s">destek</span><span class="lg r">direnç</span><span class="lg v">VWAP</span><span class="lg p">plan</span></div>
+    <div class="gauges" id="gauges"></div>
+  </section>
+
+  <section class="panel pos">
+    <h3>Pozisyonum var</h3>
+    <form id="posForm" autocomplete="off">
+      <div class="seg" role="radiogroup" aria-label="Yön">
+        <label><input type="radio" name="side" value="long" checked><span>Long</span></label>
+        <label><input type="radio" name="side" value="short"><span>Short</span></label>
+      </div>
+      <label class="fld"><span>Giriş fiyatı</span><input id="pEntry" type="number" step="0.01" inputmode="decimal" required></label>
+      <label class="fld"><span>Kaldıraç</span><input id="pLev" type="number" min="1" max="125" step="1" inputmode="numeric"></label>
+      <label class="fld"><span>Marjin $</span><input id="pMargin" type="number" min="1" step="1" inputmode="decimal"></label>
+      <div class="row"><button type="submit">Değerlendir</button><button type="button" class="ghost" id="posClear">Kapattım</button></div>
+    </form>
+    <div class="advice" id="advice"></div>
+  </section>
+
+  <section class="panel notes">
+    <h3>Piyasa notları</h3>
+    <ul id="notes"></ul>
+    <div class="deriv" id="deriv"></div>
+  </section>
+
+  <section class="panel card">
+    <h3>Karne</h3>
+    <p class="bt" id="bt">Geçmiş test hesaplanıyor…</p>
+    <div class="scroll"><table class="log"><thead><tr><th>Saat</th><th>Sinyal</th><th>Sonuç</th><th class="n">$</th></tr></thead><tbody id="logBody"></tbody></table></div>
+    <p class="small" id="logSum"></p>
+    <button class="ghost" id="logClear" type="button">Karneyi sıfırla</button>
+  </section>
+
+  <section class="panel set">
+    <h3>Ayarlar</h3>
+    <form id="setForm" class="setgrid" autocomplete="off">
+      <label class="fld"><span>Marjin $</span><input name="margin" type="number" min="1" step="1"></label>
+      <label class="fld"><span>Kaldıraç</span><input name="lev" type="number" min="1" max="125" step="1"></label>
+      <label class="fld"><span>Kâr hedefi $</span><input name="target" type="number" min="0.5" step="0.5"></label>
+      <label class="fld"><span>Süre (dk)</span><input name="horizon" type="number" min="1" max="60" step="1"></label>
+      <label class="fld"><span>Maker %</span><input name="makerFee" type="number" min="0" step="0.001"></label>
+      <label class="fld"><span>Taker %</span><input name="takerFee" type="number" min="0" step="0.001"></label>
+      <label class="fld"><span>Bakım marjini %</span><input name="mmr" type="number" min="0" step="0.1"></label>
+      <label class="chk"><input name="sound" type="checkbox"><span>Sinyal değişince ses</span></label>
+      <label class="chk"><input name="wake" type="checkbox"><span>Ekranı açık tut</span></label>
+    </form>
+    <p class="small">Likidasyon fiyatı yaklaşıktır (izole marjin varsayımı); kesin değer Binance'teki pozisyon ekranındadır. Tavsiyeler kurallara dayalı bir analizdir, garanti değildir.</p>
+  </section>
+</main>
+
+<script src="engine.js"></script>
+<script src="synth.js"></script>
+<script src="hoca.js"></script>
+</body>
+</html>

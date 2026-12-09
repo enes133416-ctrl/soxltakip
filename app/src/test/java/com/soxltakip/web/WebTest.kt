@@ -131,4 +131,41 @@ class WebTest {
             server.stop()
         }
     }
+
+    @Test
+    fun hocaPageAndFuturesProxy() {
+        val (r, _) = repo(60)
+        val port = ServerSocket(0).use { it.localPort }
+        val asked = mutableListOf<String>()
+        val server = WebServer(
+            port, r, FakeStatus(), AuthManager(MemAuthStore()), AssetSource { null },
+            hocaAssets = AssetSource { n -> if (n == "index.html") "<html>hoca</html>".toByteArray() else if (n == "engine.js") "x".toByteArray() else null },
+            fapi = { pq -> asked += pq; if (pq.startsWith("/fapi/v1/klines")) 200 to "[[1,\"2\"]]" else 451 to "{\"msg\":\"bölge\"}" }
+        )
+        server.start()
+        try {
+            fun get(path: String): Pair<Int, String> {
+                val c = URL("http://127.0.0.1:$port$path").openConnection() as HttpURLConnection
+                c.instanceFollowRedirects = true
+                val code = c.responseCode
+                val body = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
+                return code to body
+            }
+            assertEquals("<html>hoca</html>", get("/hoca/").second)
+            assertEquals("<html>hoca</html>", get("/hoca").second)
+            assertEquals(200, get("/hoca/engine.js").first)
+            assertEquals(404, get("/hoca/yok.js").first)
+            val k = get("/hoca/fapi/fapi/v1/klines?symbol=SOXLUSDT&interval=1m&limit=1500")
+            assertEquals(200, k.first)
+            assertEquals("[[1,\"2\"]]", k.second)
+            assertEquals("/fapi/v1/klines?symbol=SOXLUSDT&interval=1m&limit=1500", asked.last())
+            assertEquals(451, get("/hoca/fapi/futures/data/globalLongShortAccountRatio?symbol=SOXLUSDT&period=5m&limit=1").first)
+            val n = asked.size
+            assertEquals(400, get("/hoca/fapi/fapi/v1/order?symbol=X%22").first)
+            assertEquals(400, get("/hoca/fapi/api/v3/account").first)
+            assertEquals(n, asked.size)
+        } finally {
+            server.stop()
+        }
+    }
 }

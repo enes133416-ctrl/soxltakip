@@ -51,6 +51,30 @@ Sonra **"Bitti — kaydı başlat"**'a dokunun. Ana ekranda durum, disk kullanı
 - **Depolama:** SQLite (WAL, toplu yazma). Ham seviye snapshot'ları her gece gzip'li dosyalara arşivlenir, 30 günden eskisi silinir; disk %85'i geçerse en eski arşiv silinir. Özet tablolar ve olaylar kalıcıdır.
 - Ayarlar ekranından semboller, bant, seviye sayısı, duvar eşiği, saklama süresi ve port değiştirilebilir.
 
+## SOXL Akıl Hocası (SOXLUSDT perp)
+
+Binance Futures **SOXLUSDT** perp için canlı "şimdi ne yapayım?" danışmanı. 5x–10x kaldıraçla birkaç dakikalık kısa işlemler (birkaç dolarlık hedefler) için yazıldı. Açık konuşur. Örnek: "30.73'e limit long koy, dolunca TP 30.88, stop 30.62; 10x'te ≈ +$4.6 / −$3.7".
+
+**Nasıl açılır**
+- Tablette: uygulama çalışırken tarayıcıda **`http://127.0.0.1:8000/hoca/`** (dashboard'un sağ üstündeki "SOXL Akıl Hocası →" bağlantısı da buraya gider). Şifre istemez; yalnızca herkese açık piyasa verisi gösterir.
+- Telefondan: **`http://<tablet-tailscale-adı>:8000/hoca/`**.
+- Uygulamasız: GitHub Pages adresi (`docs/` klasörü). Bu durumda veri doğrudan tarayıcıdan Binance'ten çekilir; tarayıcı engellerse sayfa seni uygulama adresine yönlendirir.
+- Denemek için adresin sonuna `?demo` ekle (sentetik veri).
+
+**Ne yapar**
+- Veri: 1 dk mumlar (son 25 saat), 500 kademe emir defteri + canlı ilk 20 kademe, canlı işlemler (taker akışı), mark/endeks fiyatı, funding, açık pozisyon (OI), long/short oranları, 24 saatlik aralık.
+- Rejim tespiti: **trend yukarı / trend aşağı / range (yatay bant) / kararsız**, sıkışma (Bollinger) ve sert hareket uyarısı.
+- Seviyeler: 1 dk ve 5 dk dönüş noktaları, range tepesi/dibi, VWAP, emir defteri duvarları, 24 saatlik zirve/dip, yuvarlak sayılar. Bunlar güce göre kümelenir.
+- Karar: **LONG / SHORT / RANGE (dipte al, tepede sat) / BEKLE**. Giriş (limit veya hemen), TP, stop, dolar cinsinden kâr/zarar (komisyon dahil), yaklaşık likidasyon fiyatı, stop'a göre güvenli kaldıraç ve TP'ye tahmini süre verilir. BEKLE derken hangi kırılımda girileceği de söylenir.
+- Uyarılar: trende karşı işlem, ters akış, VWAP'tan aşırı uzaklık, araya giren direnç/destek, ters yöne girince likidasyon riski, ABD seans saatleri, funding zamanı, kalabalık long/short tarafı, komisyonun küçük hedefleri yemesi.
+- **Pozisyonum var:** giriş, kaldıraç ve marjin girilince "TUT / KÂR AL / KÂRI CEBE KOY / ZARARI KÜÇÜLT / ZARARI KES / KAPAT" der, TP ve stop önerir.
+- **Karne:** Aynı kurallar son ~21 saatin 1 dk mumlarında geçmişe dönük test edilir (işlem sayısı, kazanç oranı, net $, en kötü düşüş). Canlı sinyaller de kaydedilir; TP'ye mi stop'a mı gittiği takip edilir.
+- Ayarlar: marjin, kaldıraç, kâr hedefi, süre, maker/taker komisyonu, bakım marjini, sinyal sesi, ekranı açık tutma.
+
+> Kurallara dayalı bir analizdir, kesinlik yoktur. Karneyi takip et; kurallar o gün işe yaramıyorsa sen de dikkatli ol. Likidasyon fiyatı yaklaşıktır; kesin değer Binance'teki pozisyon ekranındadır.
+
+Kod: `docs/engine.js` (analiz motoru, saf JS), `docs/hoca.js` (veri + arayüz). Testler: `node --test hoca-test/*.test.js`. Uygulama `docs/` klasörünü APK'ya koyar ve `/hoca/` altında sunar; Binance futures verisini `/hoca/fapi/...` üzerinden aktarır. Bu aktarım yalnızca herkese açık GET uç noktalarına izin verir.
+
 ## Geliştirme
 - Her push'ta GitHub Actions birim testleri çalıştırır, APK'yı derler ve **Releases**'a yükler (`.github/workflows/build.yml`). APK, depodaki sabit debug anahtarıyla imzalanır; böylece güncellemeler üst üste kurulabilir.
 - Yerelde: `./gradlew :app:testDebugUnitTest :app:assembleRelease`

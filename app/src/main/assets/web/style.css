@@ -91,3 +91,4 @@ footer { margin-top: 16px; text-align: center; }
   .chart { height: 240px; } .chart.tall { height: 340px; } .chart.short { height: 200px; }
   .card { padding: 10px 8px; }
 }
+.hoca-link{margin-left:auto;font-weight:600;white-space:nowrap}
